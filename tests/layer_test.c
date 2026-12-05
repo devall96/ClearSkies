@@ -83,6 +83,21 @@ static const char k_other[] =  // any other fragment shader (three textures: not
     "layout(location = 0) out vec4 c0;\n"
     "void main() { c0 = texture(t0, v0.xy) + texture(t1, v0.xy) * texture(t2, v0.xy) * uintBitsToFloat(0x461c4000u); }\n";
 
+static const char k_totk[] =  // shaped like the TOTK PC recomp's translation of the composite (set 1, bindings 0 to 4)
+    "#version 460\n"
+    "layout(set = 1, binding = 0) uniform Support { vec4 s[4]; } support;\n"
+    "layout(set = 1, binding = 1) uniform sampler2D t0;\n"
+    "layout(set = 1, binding = 2) uniform sampler2D t1;\n"
+    "layout(set = 1, binding = 3) uniform C3 { vec4 c[4]; } c3;\n"
+    "layout(set = 1, binding = 4) uniform C4 { vec4 c[4]; } c4;\n"
+    "layout(location = 0) in vec4 v0;\n"
+    "layout(location = 0) out vec4 c0;\n"
+    "void main() {\n"
+    "  vec3 c = min(texture(t0, v0.xy).rgb, vec3(10000.0)) * c3.c[0].x + texture(t1, v0.xy).rgb * c4.c[0].x;\n"
+    "  float l = dot(c, vec3(0.2989, 0.5866, 0.1145)) * support.s[0].x;\n"
+    "  c0 = vec4(1.0 - exp2(c * -1.442695), l);\n"
+    "}\n";
+
 typedef void *(*PFN_init)(void);
 typedef void (*PFN_set_env)(void *, int, uint32_t);
 typedef void *(*PFN_compile)(void *, const char *, size_t, int, const char *, const char *, void *);
@@ -131,9 +146,10 @@ int main(int argc, char **argv) {
     }
 #endif
     if (!g_sc) { printf("FAIL: can't load %s\n", p); return 1; }
-    size_t nt, no, nh, np;
-    uint32_t *tonemap = spirv(k_tonemap, &nt), *other = spirv(k_other, &no), *hdr = spirv(k_hdr, &nh), *push = spirv(k_push, &np);
-    if (!tonemap || !other || !hdr || !push) return 1;
+    size_t nt, no, nh, np, nk;
+    uint32_t *tonemap = spirv(k_tonemap, &nt), *other = spirv(k_other, &no), *hdr = spirv(k_hdr, &nh), *push = spirv(k_push, &np),
+             *totk = spirv(k_totk, &nk);
+    if (!tonemap || !other || !hdr || !push || !totk) return 1;
 
     HMODULE vk = LoadLibraryA(VULKAN_FILE);
     if (!vk) { printf("FAIL: no Vulkan loader (" VULKAN_FILE ")\n"); return 1; }
@@ -164,11 +180,12 @@ int main(int argc, char **argv) {
     PFN_dsm dsm = (PFN_dsm)(void *)vkGetDeviceProcAddr(dev, "vkDestroyShaderModule");
     VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, nt, tonemap};
     // (the order the run_tests scripts expect in the log: the composite, then Savage Wind's HDR version)
-    const uint32_t *code[4] = {tonemap, hdr, other, push};
-    const size_t size[4] = {nt, nh, no, np};
-    static const char *const what[4] = {"tone-map", "HDR tone-map", "other", "push-constant"};
+    // (then TOTK's composite, which only the totk profile replaces)
+    const uint32_t *code[5] = {tonemap, hdr, other, push, totk};
+    const size_t size[5] = {nt, nh, no, np, nk};
+    static const char *const what[5] = {"tone-map", "HDR tone-map", "other", "push-constant", "TOTK tone-map"};
     int fails = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 5; i++) {
         VkShaderModule m = 0;
         mi.codeSize = size[i], mi.pCode = code[i];
         if ((r = csm(dev, &mi, NULL, &m)) || !m) { printf("FAIL: %s module %d\n", what[i], r); fails++; }
@@ -178,6 +195,6 @@ int main(int argc, char **argv) {
     dd(dev, NULL);
     GET(PFN_vkDestroyInstance, vkDestroyInstance);
     vkDestroyInstance(inst, NULL);
-    if (!fails) printf("ok: all four shader modules created\n");
+    if (!fails) printf("ok: all five shader modules created\n");
     return fails ? 1 : 0;
 }

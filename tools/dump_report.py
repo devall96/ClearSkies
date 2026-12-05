@@ -54,6 +54,7 @@ def parse(data):
     if w[0] != 0x07230203:
         return None
     std450, bindings, sets, funcs, consts = None, {}, {}, set(), []
+    types, var_type, locs, builtin, interp = {}, {}, {}, {}, {}  # (id -> a short description; variable id -> (storage class, pointer type id))
     push = fragment = False
     i = 5
     while i < len(w):
@@ -73,13 +74,47 @@ def parse(data):
             bindings[x[1]] = x[3]
         elif op == 71 and wc >= 4 and x[2] == 34:
             sets[x[1]] = x[3]
-        elif op == 59 and wc >= 4 and x[3] == 9:
-            push = True
+        elif op == 71 and wc >= 4 and x[2] == 30:
+            locs[x[1]] = x[3]
+        elif op == 71 and wc >= 4 and x[2] == 11:
+            builtin[x[1]] = {15: "FragCoord", 23: "SamplePosition"}.get(x[3], "builtin %d" % x[3])
+        elif op == 71 and wc >= 3 and x[2] in (13, 14):
+            interp[x[1]] = "noperspective" if x[2] == 13 else "flat"
+        elif op == 23 and wc >= 4:  # OpTypeVector
+            types[x[1]] = "vec%d" % x[3]
+        elif op == 22:
+            types[x[1]] = "float"
+        elif op == 59 and wc >= 4:
+            var_type[x[2]] = (x[3], x[1])
+            if x[3] == 9:
+                push = True
+        elif op == 25 and wc >= 9:  # OpTypeImage: dim, depth, arrayed, ms, sampled
+            dim = {0: "1D", 1: "2D", 2: "3D", 3: "Cube", 5: "Buffer"}.get(x[3], "?")
+            types[x[1]] = dim + ("Array" if x[5] else "") + ("MS" if x[6] else "") + (" storage" if x[7] == 2 else "")
+        elif op == 27 and wc >= 3:  # OpTypeSampledImage
+            types[x[1]] = "sampler" + types.get(x[2], "?")
+        elif op == 26:
+            types[x[1]] = "sampler"
+        elif op == 30:
+            types[x[1]] = "struct"
+        elif op == 28 and wc >= 4:  # OpTypeArray
+            types[x[1]] = types.get(x[2], "?") + "[]"
+        elif op == 32 and wc >= 4:  # OpTypePointer
+            types[x[1]] = types.get(x[3], "?")
         elif op == 12 and wc >= 5 and x[3] == std450 and x[4] in EXT:
             funcs.add(EXT[x[4]])
         i += wc
     binds = sorted((sets.get(k, 0), b) for k, b in bindings.items())
-    return {"fragment": fragment, "bindings": binds, "funcs": funcs, "consts": consts, "push": push,
+    storage = {0: "", 2: "uniform buffer ", 12: "storage buffer "}
+    kinds = {(sets.get(k, 0), b): (storage.get(var_type.get(k, (0, 0))[0], "") + types.get(var_type.get(k, (0, 0))[1], "?"))
+             for k, b in bindings.items()}
+    io = []
+    for k, (sc, t) in var_type.items():
+        if sc in (1, 3):
+            where = builtin.get(k) or ("location %d" % locs[k] if k in locs else "?")
+            io.append("%s %s %s%s" % ("in" if sc == 1 else "out", where, types.get(t, "?"),
+                                      " " + interp[k] if k in interp else ""))
+    return {"fragment": fragment, "bindings": binds, "kinds": kinds, "io": sorted(io), "funcs": funcs, "consts": consts, "push": push,
             "words": len(w)}
 
 
@@ -121,7 +156,8 @@ def main():
         if not info:
             sys.exit("not SPIR-V: %s" % path)
         print("%s: %d words, push constants: %s" % (os.path.basename(path), info["words"], "yes" if info["push"] else "no"))
-        print("bindings (set/binding):", ", ".join("%d/%d" % b for b in info["bindings"]) or "none")
+        print("bindings (set/binding):", ", ".join("%d/%d %s" % (b[0], b[1], info["kinds"][b]) for b in info["bindings"]) or "none")
+        print("inputs and outputs:", ", ".join(info["io"]) or "none")
         print("functions:", ", ".join(sorted(info["funcs"])) or "none")
         print("float constants:", ", ".join("%g (0x%08x)" % (c, struct.unpack("<I", struct.pack("<f", c))[0])
                                              for c in sorted(set(info["consts"]))))

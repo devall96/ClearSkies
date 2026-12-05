@@ -352,12 +352,26 @@ static int savage_wind_kind(const ShaderInfo *si) {
     return 0;
 }
 
+static int has_binding(const ShaderInfo *si, int set, int binding) {
+    for (int i = 0; i < si->nbind; i++)
+        if (si->bind_set[i] == set && si->bind_num[i] == binding) return 1;
+    return 0;
+}
+
+// TOTK PC recomp: the same composite as BOTW's (the 10000 clamp, the 0.2989 luma and -log2(e)), as its port
+// translates it: fragment resources in set 1 from binding 0 (the port's support buffer), the HDR scene and the bloom at
+// bindings 1 and 2, and the game's two constant buffers at 3 and 4 (which Clarity doesn't read).
+static int totk_kind(const ShaderInfo *si) {
+    if (!si->fragment || !si->c_clamp || !si->c_luma || !si->c_log2e || si->push || si->nbind != 5) return 0;
+    for (int b = 0; b <= 4; b++)
+        if (!has_binding(si, 1, b)) return 0;
+    return 1;
+}
+
 static const Game k_games[] = {
     {"savage_wind", "Savage Wind", {"savagewind", "savage_wind", "savage wind"}, savage_wind_kind,
      {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL},
-    {"totk", "TOTK PC recomp", {"totk"}, NULL, {NULL, NULL}, 0, 0, 0,
-     "Clear Skies doesn't recognise TOTK's tone-mapping shader yet. Set dump = 1 under [debug] in clearskies.ini, "
-     "play for a minute, and report clearskies-dump/ (tools/dump_report.py lists the likely shaders)."},
+    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", NULL}, 1, 1, 2, NULL},
     {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0,
      "Longshot is supported through its own mods, not this layer: the layer only watches here (dump = 1 works)."},
 };

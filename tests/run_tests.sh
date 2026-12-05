@@ -36,7 +36,7 @@ done
 if [ "$failed" -gt 0 ]; then echo "$failed preset(s) failed"; exit 1; fi
 echo "all $count presets ok"
 
-# Game profiles: a game Clear Skies has no matcher for leaves every shader alone, and says why.
+# Game profiles: TOTK's profile replaces only TOTK's composite, with Clarity built for its bindings.
 check() {  # name, then a shell test on $log; prints ok or FAIL with the log
     if eval "$2"; then printf '%-20s ok\n' "$1"; else failed=$((failed + 1)); printf '%-20s FAIL\n%s\n' "$1" "$log"; fi
 }
@@ -44,7 +44,15 @@ printf '[clarity]\r\npreset = serfrost\r\n' >"$CLEARSKIES_INI"
 rm -f "$WORK/clearskies.log"
 CLEARSKIES_GAME=totk "$TEST" "$@" >/dev/null 2>&1 || true
 log=$(cat "$WORK/clearskies.log" 2>/dev/null || true)
-check "game: totk" 'printf "%s" "$log" | grep -q "game: TOTK" && printf "%s" "$log" | grep -q "recognise TOTK" &&
+check "game: totk" 'printf "%s" "$log" | grep -q "game: TOTK" && printf "%s" "$log" | grep -q "compiled" &&
+    [ "$(printf "%s\n" "$log" | grep -c "replaces the tone-mapping composite")" = 1 ] &&
+    ! printf "%s" "$log" | grep -q "HDR tone-mapping ("'
+
+# A game without a matcher (Longshot: its own mods do it) leaves every shader alone and says why.
+rm -f "$WORK/clearskies.log"
+CLEARSKIES_GAME=longshot "$TEST" "$@" >/dev/null 2>&1 || true
+log=$(cat "$WORK/clearskies.log" 2>/dev/null || true)
+check "game: longshot" 'printf "%s" "$log" | grep -q "game: Longshot" && printf "%s" "$log" | grep -q "own mods" &&
     ! printf "%s" "$log" | grep -q "replaces"'
 
 # The dump: each small fragment shader once, the known composites marked, and dump_report.py ranks the composite first.
@@ -53,7 +61,7 @@ rm -rf "$WORK/clearskies-dump" "$WORK/clearskies.log"
 CLEARSKIES_GAME=savage_wind "$TEST" "$@" >/dev/null 2>&1 || true
 log=$(cat "$WORK/clearskies.log" 2>/dev/null || true)
 index=$WORK/clearskies-dump/index.tsv
-check "dump" '[ -f "$index" ] && [ "$(($(wc -l <"$index") - 1))" = 4 ] && [ "$(ls "$WORK/clearskies-dump" | grep -c "\.spv$")" = 4 ] &&
+check "dump" '[ -f "$index" ] && [ "$(($(wc -l <"$index") - 1))" = 5 ] && [ "$(ls "$WORK/clearskies-dump" | grep -c "\.spv$")" = 5 ] &&
     awk -F "\t" "\$8 == 1 { a++ } \$8 == 2 { b++ } END { exit !(a == 1 && b == 1) }" "$index" &&
     printf "%s" "$log" | grep -q "replaces the tone-mapping composite"'
 if command -v python3 >/dev/null 2>&1; then
