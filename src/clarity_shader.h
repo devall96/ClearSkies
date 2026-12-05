@@ -8,11 +8,13 @@
 // screen coordinates come in v0 at location 0 and the colour goes out at location 0.
 //
 // The source given to shaderc is: #version, the preset's settings (cemu_presets.h, k_params), k_interface (with the
-// game's set and bindings filled in), Cemu's functions (cemu_presets.h, k_cemu_functions), k_main.
+// game's set and bindings filled in), the game's finishing step (its profile's game_post(), or k_no_post), Cemu's
+// functions (cemu_presets.h, k_cemu_functions), k_main.
 #pragma once
 
 #include "cemu_presets.h"
 
+// scene_gain (the game's exposure times [clarity] brightness) is defined before it.
 // After the settings, a printf format: set, the scene's binding, set, the bloom's binding. V0_INTERP is defined to the
 // original shader's interpolation for v0 (it must match).
 static const char k_interface[] =
@@ -20,12 +22,16 @@ static const char k_interface[] =
     "layout(set = %d, binding = %d) uniform sampler2D t1;  // bloom (Cemu: textureUnitPS0)\n"
     "layout(location = 0) V0_INTERP in vec4 v0;           // Cemu: passParameterSem0\n"
     "layout(location = 0) out vec4 c0;                    // Cemu: passPixelColor0\n"
-    "vec4 hdr_tex(sampler2D tex, vec2 p) { return min(texture(tex, p), vec4(10000.0)); }\n";
+    "vec4 hdr_tex(sampler2D tex, vec2 p) { return min(texture(tex, p), vec4(10000.0)) * scene_gain; }\n";
+
+// A game whose own composite does more than BOTW's after the tone map keeps that step: game_post() runs on Clarity's
+// colour just before it is written. Savage Wind's composite has none.
+static const char k_no_post[] = "vec3 game_post(vec3 c) { return c; }\n";
 
 // Cemu's main(), with Savage Wind's names. Clamped to [0, 1] and alpha 0, as the game's own composite writes it.
 static const char k_main[] =
     "void main() {\n"
-    "  vec3 bloom = texture(t1, v0.xy).xyz;\n"
+    "  vec3 bloom = texture(t1, v0.xy).xyz * scene_gain;\n"
     "#if (adjust_bloom == 1)\n"
     "  bloom *= bloomFactor;\n"
     "#endif\n"
@@ -94,5 +100,5 @@ static const char k_main[] =
     "#if (vibpass == 1)\n"
     "  color = VibrancePass(color);\n"
     "#endif\n"
-    "  c0 = vec4(clamp(color, 0.0, 1.0), 0.0);\n"
+    "  c0 = vec4(clamp(game_post(color), 0.0, 1.0), 0.0);\n"
     "}\n";

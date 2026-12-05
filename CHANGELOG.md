@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+- **A brightness setting.** `brightness` under `[clarity]` scales the light going into the preset (1 is the preset as
+  made). Clarity's presets darken night and caves more than the game does; this lets a dark preset be brought back up.
+- **TOTK: no longer too dark.** TOTK's scenes go into the tone map darker than BOTW's, so in caves Clarity kept about half
+  of the game's brightness where in BOTW at night it keeps about 70%. TOTK's profile now raises the scene x1.6 first,
+  which puts it where BOTW is; outdoors it is brighter and more vivid than the game's own look, as in BOTW.
 - **Ready for more games.** The layer now has a profile per game: how its port's tone-mapping shader is recognised and
   where that shader takes the HDR scene and the bloom. It picks the profile from the program's name, or from
-  `CLEARSKIES_GAME`. Savage Wind works exactly as before; TOTK PC recomp and Longshot are named but not supported yet,
-  and the log says so.
+  `CLEARSKIES_GAME`. Savage Wind works exactly as before; TOTK PC recomp is supported (its composite, its bindings and its own
+  saturation step after the tone map); Longshot is named, and the log points to its own mods.
 - **A shader dump for finding a new game's tone mapping.** `dump = 1` under `[debug]` in `clearskies.ini` (or
   `CLEARSKIES_DUMP=1`) writes the game's small fragment shaders to `clearskies-dump/` next to the ini, each once, with an
   `index.tsv`. `tools/dump_report.py` ranks them by how much they look like a tone-mapping composite and prints one

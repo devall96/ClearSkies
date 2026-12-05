@@ -154,6 +154,8 @@ static void LOG(const char *fmt, ...) {
 
 // ------------------------------------------------------------------ settings
 
+static float game_exposure(void);  // (the game's profile, below)
+static float g_brightness = 1.0f;            // [clarity] brightness: times the game's exposure
 static int g_preset = 0;                    // index into k_presets, or -1 for off
 static float g_values[CLARITY_NPARAMS][3];  // the preset with clearskies.ini's overrides applied
 static int g_noverrides;
@@ -212,6 +214,12 @@ static void load_settings(void) {
             else LOG("unknown [debug] setting '%s' ignored\n", key);
             continue;
         }
+        if (!_stricmp(key, "brightness")) {
+            float b = strtof(val, NULL);
+            if (b > 0.05f && b < 20.0f) g_brightness = b;
+            else LOG("brightness '%s' ignored (from 0.05 to 20; 1 is the preset as made)\n", val);
+            continue;
+        }
         if (!_stricmp(key, "preset")) {
             int p = find_preset(val);
             if (p == -2) LOG("unknown preset '%s' (see clearskies.ini for the list): using serfrost\n", val);
@@ -247,6 +255,10 @@ static void load_settings(void) {
             if (have[i]) { memcpy(g_values[i], over[i], sizeof g_values[i]); g_noverrides++; }
         LOG("preset: %s (Cemu's \"%s\")%s\n", k_presets[g_preset].id, k_presets[g_preset].title,
             g_noverrides ? ", with settings changed in clearskies.ini" : "");
+        float e = game_exposure();
+        if (e != 1.0f || g_brightness != 1.0f)
+            LOG("scene brightness into Clarity: x%.2f (the game %.2f, brightness %.2f)\n", e * g_brightness, e,
+                g_brightness);
     } else {
         LOG("preset: off (the game's own look)\n");
     }
@@ -337,7 +349,9 @@ typedef struct {
     int (*kind)(const ShaderInfo *);       // 0: leave the shader alone; else a 1-based index into what[]
     const char *what[2];                   // for the log: "Clarity replaces <what>"
     int set, scene_binding, bloom_binding;
+    const char *post;                      // GLSL: the game's own finishing step, game_post() (NULL: none)
     const char *note;                      // logged when the game has no matcher yet
+    float exposure;                        // the scene's gain before Clarity's tone map (0: 1); brightness scales it
 } Game;
 
 // 1: the game's own composite. 2: Savage Wind's HDR version of it (Savage Wind 0.6+, HDR on), which it builds from
@@ -368,11 +382,30 @@ static int totk_kind(const ShaderInfo *si) {
     return 1;
 }
 
+// TOTK's composite ends with a saturation step BOTW's doesn't have, part of the game's own grade (its strength comes
+// from the game's constant buffers, so it changes with the scene): each colour moves away from its brightest channel
+// by f = c4.y (1 - q^2) + c4.x, with q = dot(colour, (2/3, c3.z, c3.z)) - 1. Without it Clarity looks washed out.
+static const char k_totk_post[] =
+    "layout(set = 1, binding = 3, std140) uniform TotkC3 { vec4 c[1]; } totk_c3;\n"
+    "layout(set = 1, binding = 4, std140) uniform TotkC4 { vec4 c[1]; } totk_c4;\n"
+    "vec3 game_post(vec3 c) {\n"
+    "  float m = max(max(c.r, c.g), c.b);\n"
+    "  float q = dot(c, vec3(0.666667, totk_c3.c[0].z, totk_c3.c[0].z)) - 1.0;\n"
+    "  float f = totk_c4.c[0].y * (1.0 - q * q) + totk_c4.c[0].x;\n"
+    "  return mix(vec3(m), c, f);\n"
+    "}\n";
+
+// TOTK's scenes are darker going into the composite than BOTW's, where Clarity's presets were tuned: in caves and at
+// night their tone curves lose about twice as much light as in Savage Wind. This brings them back to a similar place.
+#ifndef TOTK_EXPOSURE
+#define TOTK_EXPOSURE 1.6f
+#endif
+
 static const Game k_games[] = {
     {"savage_wind", "Savage Wind", {"savagewind", "savage_wind", "savage wind"}, savage_wind_kind,
-     {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL},
-    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", NULL}, 1, 1, 2, NULL},
-    {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0,
+     {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL, NULL, 1.0f},
+    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", NULL}, 1, 1, 2, k_totk_post, NULL, TOTK_EXPOSURE},
+    {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0, NULL,
      "Longshot is supported through its own mods, not this layer: the layer only watches here (dump = 1 works)."},
 };
 #define NGAMES (int)(sizeof k_games / sizeof k_games[0])
@@ -386,6 +419,8 @@ static const Game *find_game(const char *id) {
 }
 
 // CLEARSKIES_GAME, else the running program's file name; Savage Wind (as before profiles) when neither says.
+static float game_exposure(void) { return g_game->exposure > 0 ? g_game->exposure : 1.0f; }
+
 static void pick_game(const char *exe) {
     const char *env = getenv("CLEARSKIES_GAME");
     if (env && *env) {
@@ -485,7 +520,8 @@ static Lib find_shaderc(void) {
 static int round_int(float v) { return (int)(v + (v < 0 ? -0.5f : 0.5f)); }
 
 static char *clarity_source(const ShaderInfo *si) {
-    size_t cap = sizeof k_interface + sizeof k_cemu_functions + sizeof k_main + 16384;
+    const char *post = g_game->post ? g_game->post : k_no_post;
+    size_t cap = sizeof k_interface + strlen(post) + sizeof k_cemu_functions + sizeof k_main + 16384;
     char *s = malloc(cap);
     if (!s) return NULL;
     int n = snprintf(s, cap, "#version 460\n// Clarity (Cemu graphic packs, CC0) for %s: %s\n", g_game->title,
@@ -500,8 +536,11 @@ static char *clarity_source(const ShaderInfo *si) {
         default: n += snprintf(s + n, cap - n, "const float %s = %.6f;\n", nm, v[0]); break;
         }
     }
+    n += snprintf(s + n, cap - n, "const float scene_gain = %.6f;\n",
+                  game_exposure() * g_brightness);
     n += snprintf(s + n, cap - n, "#define V0_INTERP %s\n", si->v0_flat ? "flat" : si->v0_noperspective ? "noperspective" : "");
     n += snprintf(s + n, cap - n, k_interface, g_game->set, g_game->scene_binding, g_game->set, g_game->bloom_binding);
+    n += snprintf(s + n, cap - n, "%s", post);
     memcpy(s + n, k_cemu_functions, sizeof k_cemu_functions - 1), n += (int)sizeof k_cemu_functions - 1;
     memcpy(s + n, k_main, sizeof k_main);
     return s;
