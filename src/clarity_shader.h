@@ -2,20 +2,22 @@
 //
 // Cemu's "Clarity" for Breath of the Wild (cemu_graphic_packs, BreathOfTheWild/Enhancements, shader
 // 37040a485a29d54e: Clarity GFX by Jamie and Kiri with Crementif; presets by their named creators; CC0 1.0). On the
-// Wii U it replaces the game's HDR -> LDR composite; here it replaces the same pass of the Switch build as Savage
-// Wind translates it (runtime/nvn/maxwell/translate.c): fragment resources in set 1, t0 (HDR scene) at binding 32,
-// t1 (bloom) at binding 33, the screen coordinates in v0 at location 0, the colour out at location 0.
+// Wii U it replaces the game's HDR -> LDR composite; here it replaces the same pass as each game's port translates
+// it. The textures' descriptor set and bindings are the game's (its profile in clearskies_layer.c: Savage Wind's
+// runtime/nvn/maxwell/translate.c puts t0, the HDR scene, at set 1 binding 32 and t1, the bloom, at binding 33); the
+// screen coordinates come in v0 at location 0 and the colour goes out at location 0.
 //
-// The source given to shaderc is: #version, the preset's settings (cemu_presets.h, k_params), k_interface,
-// Cemu's functions (cemu_presets.h, k_cemu_functions), k_main.
+// The source given to shaderc is: #version, the preset's settings (cemu_presets.h, k_params), k_interface (with the
+// game's set and bindings filled in), Cemu's functions (cemu_presets.h, k_cemu_functions), k_main.
 #pragma once
 
 #include "cemu_presets.h"
 
-// After the settings. V0_INTERP is defined to the original shader's interpolation for v0 (it must match).
+// After the settings, a printf format: set, the scene's binding, set, the bloom's binding. V0_INTERP is defined to the
+// original shader's interpolation for v0 (it must match).
 static const char k_interface[] =
-    "layout(set = 1, binding = 32) uniform sampler2D t0;  // HDR scene (Cemu: textureUnitPS1)\n"
-    "layout(set = 1, binding = 33) uniform sampler2D t1;  // bloom (Cemu: textureUnitPS0)\n"
+    "layout(set = %d, binding = %d) uniform sampler2D t0;  // HDR scene (Cemu: textureUnitPS1)\n"
+    "layout(set = %d, binding = %d) uniform sampler2D t1;  // bloom (Cemu: textureUnitPS0)\n"
     "layout(location = 0) V0_INTERP in vec4 v0;           // Cemu: passParameterSem0\n"
     "layout(location = 0) out vec4 c0;                    // Cemu: passPixelColor0\n"
     "vec4 hdr_tex(sampler2D tex, vec2 p) { return min(texture(tex, p), vec4(10000.0)); }\n";

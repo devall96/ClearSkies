@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Ready for more games.** The layer now has a profile per game: how its port's tone-mapping shader is recognised and
+  where that shader takes the HDR scene and the bloom. It picks the profile from the program's name, or from
+  `CLEARSKIES_GAME`. Savage Wind works exactly as before; TOTK PC recomp and Longshot are named but not supported yet,
+  and the log says so.
+- **A shader dump for finding a new game's tone mapping.** `dump = 1` under `[debug]` in `clearskies.ini` (or
+  `CLEARSKIES_DUMP=1`) writes the game's small fragment shaders to `clearskies-dump/` next to the ini, each once, with an
+  `index.tsv`. `tools/dump_report.py` ranks them by how much they look like a tone-mapping composite and prints one
+  shader's constants for writing its matcher.
+- The layer also watches shaders a game hands over inside `vkCreateGraphicsPipelines` (a stage with no module and its
+  SPIR-V in the stage's chain, as VK_KHR_maintenance5 and graphics pipeline libraries allow). Not tested in a game yet.
+- The Linux test also checks a game without a matcher, the dump and `dump_report.py`.
+
 ## 0.2.3 (2026-11-24)
 
 - **Presets no longer depend on Savage Wind honouring a test switch.** With HDR on, Savage Wind 0.6 draws with its own

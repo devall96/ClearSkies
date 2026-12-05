@@ -184,7 +184,11 @@ def write_ini(blocks, names, order, params):
         v = serf[n]
         val = ", ".join(f"{x:g}" for x in v) if k == "v" else f"{v[0]:g}"
         o.append(f"; {n} = {val}" + " " * max(1, 34 - len(n) - len(val)) + f"; {kinds[k]}")
-    o += ["", "[launcher]", "game = ", ""]
+    o += ["", "[debug]",
+          "; dump = 1 writes the game's small fragment shaders to clearskies-dump/ next to this file, to find a new game's",
+          "; tone-mapping shader (tools/dump_report.py ranks them). Leave it at 0 to play.",
+          "dump = 0",
+          "", "[launcher]", "game = ", ""]
     path = ROOT / "clearskies.ini"
     path.write_text("\n".join(o), encoding="utf-8", newline="\r\n")
     print(f"gen_presets: -> {path.relative_to(ROOT)}")

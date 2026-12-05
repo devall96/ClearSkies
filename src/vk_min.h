@@ -43,7 +43,40 @@ typedef struct VkShaderModuleCreateInfo {
     const uint32_t *pCode;
 } VkShaderModuleCreateInfo;
 
+// Graphics pipelines: only the shader stages are read. A stage whose module is VK_NULL_HANDLE carries its SPIR-V in a
+// VkShaderModuleCreateInfo in its pNext chain (VK_KHR_maintenance5, VK_EXT_graphics_pipeline_library).
+typedef uint64_t VkPipelineCache;
+typedef uint64_t VkPipeline;
+#define VK_SHADER_STAGE_FRAGMENT_BIT 0x10u
+
+typedef struct VkPipelineShaderStageCreateInfo {
+    VkStructureType sType;
+    const void *pNext;
+    VkFlags flags;
+    VkFlags stage;
+    VkShaderModule module;
+    const char *pName;
+    const void *pSpecializationInfo;
+} VkPipelineShaderStageCreateInfo;
+
+typedef struct VkGraphicsPipelineCreateInfo {
+    VkStructureType sType;
+    const void *pNext;
+    VkFlags flags;
+    uint32_t stageCount;
+    const VkPipelineShaderStageCreateInfo *pStages;
+    const void *pVertexInputState, *pInputAssemblyState, *pTessellationState, *pViewportState, *pRasterizationState,
+        *pMultisampleState, *pDepthStencilState, *pColorBlendState, *pDynamicState;
+    uint64_t layout, renderPass;
+    uint32_t subpass;
+    VkPipeline basePipelineHandle;
+    int32_t basePipelineIndex;
+} VkGraphicsPipelineCreateInfo;
+
 typedef void (VKAPI_PTR *PFN_vkVoidFunction)(void);
+typedef VkResult (VKAPI_PTR *PFN_vkCreateGraphicsPipelines)(VkDevice, VkPipelineCache, uint32_t,
+                                                             const VkGraphicsPipelineCreateInfo *,
+                                                             const VkAllocationCallbacks *, VkPipeline *);
 typedef PFN_vkVoidFunction (VKAPI_PTR *PFN_vkGetInstanceProcAddr)(VkInstance, const char *);
 typedef PFN_vkVoidFunction (VKAPI_PTR *PFN_vkGetDeviceProcAddr)(VkDevice, const char *);
 typedef PFN_vkVoidFunction (VKAPI_PTR *PFN_GetPhysicalDeviceProcAddr)(VkInstance, const char *);

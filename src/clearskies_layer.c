@@ -1,18 +1,24 @@
-// Clear Skies: a Vulkan layer (VK_LAYER_CLEARSKIES_savage_wind).
+// Clear Skies: a Vulkan layer (VK_LAYER_CLEARSKIES_savage_wind; the name is kept so existing launchers still work).
 //
-// Savage Wind turns each of the game's shaders into GLSL, compiles it to SPIR-V with shaderc and hands it to
-// vkCreateShaderModule. This layer sits between the game and the driver and watches vkCreateShaderModule. When the
-// module is BOTW's HDR -> LDR composite (the fragment shader that adds bloom and tone maps with 1 - exp(-x),
-// recognised by its constants: the 10000 clamp, the 0.2989 luma weight and -log2(e), and by its two textures at
-// bindings 32 and 33), the layer compiles Clarity with the same shaderc the game ships (libshaderc_shared.dll on
-// Windows, libshaderc_shared.so.1 inside the Linux AppImage) and passes that to the driver instead. Nothing on disk is
-// changed: the game's own SPIR-V cache keeps the original.
+// A recompiled game's port turns each of the game's shaders into SPIR-V and hands it to vkCreateShaderModule, or
+// inline to vkCreateGraphicsPipelines (a stage with no module and a VkShaderModuleCreateInfo in its pNext chain). This
+// layer sits between the game and the driver and watches both. When a fragment shader is the game's HDR -> LDR
+// composite, as its game profile below recognises it (Savage Wind: BOTW's composite, by its constants: the 10000
+// clamp, the 0.2989 luma weight and -log2(e), and by its two textures at bindings 32 and 33), the layer compiles
+// Clarity with shaderc (the game's own copy, or one next to the layer, or the system's) and passes that to the driver
+// instead. Nothing on disk is changed: the game's own SPIR-V cache keeps the original.
+//
+// The game profile comes from CLEARSKIES_GAME, or else from the program's file name. A game whose composite isn't
+// known yet can be explored with dump = 1 in clearskies.ini's [debug] section (or CLEARSKIES_DUMP=1): the layer then
+// writes small fragment shaders to clearskies-dump/ next to the ini, for tools/dump_report.py.
 //
 // Settings: clearskies.ini next to this library (or the file named by CLEARSKIES_INI). Log: clearskies.log next to
 // the ini. Builds as clearskies_layer.dll on Windows and libclearskies_layer.so on Linux.
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
 #else
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE  // (dladdr, RTLD_DEFAULT)
@@ -21,8 +27,10 @@
 #include <limits.h>
 #include <pthread.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#define make_dir(p) mkdir((p), 0755)
 #endif
 
 #include <ctype.h>
@@ -149,6 +157,7 @@ static void LOG(const char *fmt, ...) {
 static int g_preset = 0;                    // index into k_presets, or -1 for off
 static float g_values[CLARITY_NPARAMS][3];  // the preset with clearskies.ini's overrides applied
 static int g_noverrides;
+static int g_dump;                          // [debug] dump = 1 (or CLEARSKIES_DUMP=1): write candidate shaders out
 
 // A preset by its clearskies.ini name (or Cemu's number, or a short alias); -1 off, -2 unknown.
 static int find_preset(const char *s) {
@@ -198,6 +207,11 @@ static void load_settings(void) {
         if (!eq) continue;
         *eq = 0;
         char *key = trim(s), *val = trim(eq + 1);
+        if (!_stricmp(section, "debug")) {
+            if (!_stricmp(key, "dump")) g_dump = atoi(val) != 0;
+            else LOG("unknown [debug] setting '%s' ignored\n", key);
+            continue;
+        }
         if (!_stricmp(key, "preset")) {
             int p = find_preset(val);
             if (p == -2) LOG("unknown preset '%s' (see clearskies.ini for the list): using serfrost\n", val);
@@ -225,6 +239,8 @@ static void load_settings(void) {
         have[k] = 1;
     }
     if (f) fclose(f);
+    const char *dump_env = getenv("CLEARSKIES_DUMP");
+    if (dump_env && *dump_env) g_dump = atoi(dump_env) != 0;
     if (g_preset >= 0) {
         memcpy(g_values, k_presets[g_preset].v, sizeof g_values);
         for (int i = 0; i < CLARITY_NPARAMS; i++)
@@ -236,11 +252,15 @@ static void load_settings(void) {
     }
 }
 
-// ------------------------------------------------------------------ recognising BOTW's tone-map composite
+// ------------------------------------------------------------------ reading a shader
+
+#define MAX_BINDINGS 16
 
 typedef struct {
     int fragment, c_clamp, c_luma, c_log2e, b32, b33, b34, v0_noperspective, v0_flat;
     int push, c_srgb_slope, c_srgb_knee;  // (Savage Wind's HDR tone-mapping: a push-constant block, sRGB decode)
+    int nbind;                            // every (set, binding) the shader declares, for the dump (at most 16)
+    uint16_t bind_set[MAX_BINDINGS], bind_num[MAX_BINDINGS];
 } ShaderInfo;
 
 static int scan_spirv(const uint32_t *w, size_t n, ShaderInfo *si) {
@@ -249,7 +269,13 @@ static int scan_spirv(const uint32_t *w, size_t n, ShaderInfo *si) {
     uint32_t bound = w[3];
     if (!bound || bound > (1u << 22)) return 0;
     unsigned char *loc0 = calloc(bound, 1), *noper = calloc(bound, 1), *flat = calloc(bound, 1), *input = calloc(bound, 1);
-    if (!loc0 || !noper || !flat || !input) { free(loc0); free(noper); free(flat); free(input); return 0; }
+    int32_t *set_of = malloc(bound * sizeof *set_of), *bind_of = malloc(bound * sizeof *bind_of);
+    if (!loc0 || !noper || !flat || !input || !set_of || !bind_of) {
+        free(loc0); free(noper); free(flat); free(input); free(set_of); free(bind_of);
+        return 0;
+    }
+    memset(set_of, 0, bound * sizeof *set_of);
+    memset(bind_of, 0xff, bound * sizeof *bind_of);  // (-1: no binding)
     for (size_t i = 5; i < n;) {
         uint32_t wc = w[i] >> 16, op = w[i] & 0xFFFF;
         if (!wc || i + wc > n) break;
@@ -273,7 +299,9 @@ static int scan_spirv(const uint32_t *w, size_t n, ShaderInfo *si) {
                     if (x[3] == 32) si->b32 = 1;
                     if (x[3] == 33) si->b33 = 1;
                     if (x[3] == 34) si->b34 = 1;
-                } else if (x[2] == 30 && wc >= 4 && x[3] == 0) loc0[x[1]] = 1;  // Location 0
+                    bind_of[x[1]] = (int32_t)x[3];
+                } else if (x[2] == 34 && wc >= 4) set_of[x[1]] = (int32_t)x[3];  // DescriptorSet
+                else if (x[2] == 30 && wc >= 4 && x[3] == 0) loc0[x[1]] = 1;  // Location 0
                 else if (x[2] == 13) noper[x[1]] = 1;                          // NoPerspective
                 else if (x[2] == 14) flat[x[1]] = 1;                           // Flat
             }
@@ -285,23 +313,91 @@ static int scan_spirv(const uint32_t *w, size_t n, ShaderInfo *si) {
         }
         i += wc;
     }
-    for (uint32_t id = 0; id < bound; id++)
+    for (uint32_t id = 0; id < bound; id++) {
         if (input[id] && loc0[id]) { si->v0_noperspective = noper[id]; si->v0_flat = flat[id]; }
-    free(loc0); free(noper); free(flat); free(input);
+        if (bind_of[id] >= 0 && si->nbind < MAX_BINDINGS) {
+            si->bind_set[si->nbind] = (uint16_t)set_of[id];
+            si->bind_num[si->nbind++] = (uint16_t)bind_of[id];
+        }
+    }
+    free(loc0); free(noper); free(flat); free(input); free(set_of); free(bind_of);
     return 1;
 }
+
+// ------------------------------------------------------------------ game profiles
+//
+// Each game Clear Skies knows: how its port's translation of the composite is recognised, where that shader takes
+// the HDR scene and the bloom (descriptor set and bindings, which the Clarity shader then uses), and what the log
+// calls each kind of shader it replaces. A game without a matcher yet is still named, so the log says so, and the dump
+// helps find its composite.
+
+typedef struct {
+    const char *id, *title;
+    const char *programs[4];               // its program's file names, without ".exe" (case is ignored)
+    int (*kind)(const ShaderInfo *);       // 0: leave the shader alone; else a 1-based index into what[]
+    const char *what[2];                   // for the log: "Clarity replaces <what>"
+    int set, scene_binding, bloom_binding;
+    const char *note;                      // logged when the game has no matcher yet
+} Game;
 
 // 1: the game's own composite. 2: Savage Wind's HDR version of it (Savage Wind 0.6+, HDR on), which it builds from
 // the game's shader source: the same two textures, the same 10000 clamp and 0.2989 luma, its settings in a
 // push-constant block, and its own curve (exp() instead of the game's exp2(x * -log2(e)), and an sRGB decode). It writes
 // the same picture as the game's, so Clarity in its place draws exactly what Clarity in the game's shader draws, which
 // keeps the presets showing even when Savage Wind uses its HDR tone-mapping. 0: anything else.
-static int tonemap_kind(const ShaderInfo *si) {
+static int savage_wind_kind(const ShaderInfo *si) {
     if (!si->fragment || !si->c_clamp || !si->c_luma || !si->b32 || !si->b33 || si->b34) return 0;
     if (si->c_log2e && !si->push) return 1;
     if (si->push && si->c_srgb_slope && si->c_srgb_knee) return 2;
     return 0;
 }
+
+static const Game k_games[] = {
+    {"savage_wind", "Savage Wind", {"savagewind", "savage_wind", "savage wind"}, savage_wind_kind,
+     {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL},
+    {"totk", "TOTK PC recomp", {"totk"}, NULL, {NULL, NULL}, 0, 0, 0,
+     "Clear Skies doesn't recognise TOTK's tone-mapping shader yet. Set dump = 1 under [debug] in clearskies.ini, "
+     "play for a minute, and report clearskies-dump/ (tools/dump_report.py lists the likely shaders)."},
+    {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0,
+     "Longshot is supported through its own mods, not this layer: the layer only watches here (dump = 1 works)."},
+};
+#define NGAMES (int)(sizeof k_games / sizeof k_games[0])
+
+static const Game *g_game = &k_games[0];
+
+static const Game *find_game(const char *id) {
+    for (int i = 0; i < NGAMES; i++)
+        if (!_stricmp(id, k_games[i].id)) return &k_games[i];
+    return NULL;
+}
+
+// CLEARSKIES_GAME, else the running program's file name; Savage Wind (as before profiles) when neither says.
+static void pick_game(const char *exe) {
+    const char *env = getenv("CLEARSKIES_GAME");
+    if (env && *env) {
+        const Game *g = find_game(env);
+        if (g) { g_game = g; LOG("game: %s (CLEARSKIES_GAME)\n", g->title); return; }
+        LOG("CLEARSKIES_GAME=%s isn't a game Clear Skies knows: going by the program's name\n", env);
+    }
+    const char *base = exe;
+    for (const char *p = exe; *p; p++)
+        if (*p == '/' || *p == '\\') base = p + 1;
+    char name[PATH_LEN];
+    snprintf(name, sizeof name, "%s", base);
+    size_t len = strlen(name);
+    if (len > 4 && !_stricmp(name + len - 4, ".exe")) name[len - 4] = 0;
+    for (int i = 0; i < NGAMES; i++)
+        for (int j = 0; j < 4 && k_games[i].programs[j]; j++)
+            if (!_stricmp(name, k_games[i].programs[j])) {
+                g_game = &k_games[i];
+                LOG("game: %s\n", g_game->title);
+                return;
+            }
+    g_game = &k_games[0];
+    LOG("game: %s (the program's name isn't one Clear Skies knows; set CLEARSKIES_GAME to choose)\n", g_game->title);
+}
+
+static int tonemap_kind(const ShaderInfo *si) { return g_game->kind ? g_game->kind(si) : 0; }
 
 // ------------------------------------------------------------------ compiling Clarity with the game's shaderc
 
@@ -370,7 +466,7 @@ static char *clarity_source(const ShaderInfo *si) {
     size_t cap = sizeof k_interface + sizeof k_cemu_functions + sizeof k_main + 16384;
     char *s = malloc(cap);
     if (!s) return NULL;
-    int n = snprintf(s, cap, "#version 460\n// Clarity (Cemu graphic packs, CC0) for Savage Wind: %s\n",
+    int n = snprintf(s, cap, "#version 460\n// Clarity (Cemu graphic packs, CC0) for %s: %s\n", g_game->title,
                      k_presets[g_preset].title);
     for (int i = 0; i < CLARITY_NPARAMS; i++) {
         const char *nm = k_params[i].name;
@@ -383,7 +479,7 @@ static char *clarity_source(const ShaderInfo *si) {
         }
     }
     n += snprintf(s + n, cap - n, "#define V0_INTERP %s\n", si->v0_flat ? "flat" : si->v0_noperspective ? "noperspective" : "");
-    memcpy(s + n, k_interface, sizeof k_interface - 1), n += (int)sizeof k_interface - 1;
+    n += snprintf(s + n, cap - n, k_interface, g_game->set, g_game->scene_binding, g_game->set, g_game->bloom_binding);
     memcpy(s + n, k_cemu_functions, sizeof k_cemu_functions - 1), n += (int)sizeof k_cemu_functions - 1;
     memcpy(s + n, k_main, sizeof k_main);
     return s;
@@ -444,12 +540,113 @@ static const uint32_t *clarity_spirv(const ShaderInfo *si, size_t *nwords) {
     return out;
 }
 
+// ------------------------------------------------------------------ the dump ([debug] dump = 1)
+//
+// Every small fragment shader the game creates (at most 8 bindings and 256 KB), each once: clearskies-dump/<hash>.spv
+// next to clearskies.ini, and a line in clearskies-dump/index.tsv. tools/dump_report.py ranks them by how much they
+// look like a tone-mapping composite, which is how a new game's composite is found.
+
+#define DUMP_MAX 4000
+#define DUMP_SLOTS 8192  // (a power of two, at least twice DUMP_MAX)
+
+static uint32_t fnv1a(const void *p, size_t n) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ ((const unsigned char *)p)[i]) * 16777619u;
+    return h;
+}
+
+static RwLock g_dump_lock = RWLOCK_INIT;
+static uint32_t g_dumped[DUMP_SLOTS];
+static int g_ndumped, g_dump_state;  // state: 0 not opened yet, 1 writing, -1 can't
+static char g_dump_dir[PATH_LEN + 64];
+static FILE *g_dump_index;
+
+static void dump_shader(const uint32_t *code, size_t bytes, const ShaderInfo *si, int kind) {
+    if (!si->fragment || !si->nbind || si->nbind > 8 || bytes > 256 * 1024) return;
+    uint32_t h = fnv1a(code, bytes);
+    if (!h) h = 1;
+    lock_excl(&g_dump_lock);
+    if (!g_dump_state) {
+        ini_path(g_dump_dir, sizeof g_dump_dir);
+        char *sl = strrchr(g_dump_dir, SEP);
+        snprintf(sl ? sl + 1 : g_dump_dir, sizeof g_dump_dir - (size_t)(sl ? sl + 1 - g_dump_dir : 0), "clearskies-dump");
+        make_dir(g_dump_dir);  // (fails harmlessly when it's already there)
+        char p[PATH_LEN + 96];
+        snprintf(p, sizeof p, "%s%cindex.tsv", g_dump_dir, SEP);
+        g_dump_index = fopen(p, "w");
+        g_dump_state = g_dump_index ? 1 : -1;
+        if (g_dump_index) fprintf(g_dump_index, "hash\twords\tbindings\tpush\tclamp10000\tluma2989\tlog2e\tknown\n");
+        LOG(g_dump_index ? "dump: writing small fragment shaders to %s\n" : "dump: can't write to %s\n", g_dump_dir);
+    }
+    if (g_dump_state > 0 && g_ndumped < DUMP_MAX) {
+        unsigned i = h & (DUMP_SLOTS - 1);
+        while (g_dumped[i] && g_dumped[i] != h) i = (i + 1) & (DUMP_SLOTS - 1);
+        if (!g_dumped[i]) {
+            g_dumped[i] = h;
+            g_ndumped++;
+            char p[PATH_LEN + 96];
+            snprintf(p, sizeof p, "%s%c%08x.spv", g_dump_dir, SEP, h);
+            FILE *f = fopen(p, "wb");
+            if (f) { fwrite(code, 1, bytes, f); fclose(f); }
+            fprintf(g_dump_index, "%08x\t%zu\t", h, bytes / 4);
+            for (int b = 0; b < si->nbind; b++)
+                fprintf(g_dump_index, "%s%u/%u", b ? "," : "", si->bind_set[b], si->bind_num[b]);
+            fprintf(g_dump_index, "\t%d\t%d\t%d\t%d\t%d\n", si->push, si->c_clamp, si->c_luma, si->c_log2e, kind);
+            fflush(g_dump_index);
+            if (g_ndumped == DUMP_MAX) LOG("dump: %d shaders written; not writing more\n", DUMP_MAX);
+        }
+    }
+    unlock_excl(&g_dump_lock);
+}
+
+// ------------------------------------------------------------------ swapping a shader
+
+// The SPIR-V to give the driver for this shader: Clarity's when it is the game's composite (*kind: which, as the game
+// profile's what[] counts from 1), else the game's own (*kind 0). Also feeds the dump.
+static const uint32_t *swap_code(const uint32_t *code, size_t bytes, size_t *out_bytes, int *kind) {
+    *kind = 0;
+    *out_bytes = bytes;
+    if (!code || bytes < 20 || (g_preset < 0 && !g_dump)) return code;
+    ShaderInfo si;
+    if (!scan_spirv(code, bytes / 4, &si)) return code;
+    int k = tonemap_kind(&si);
+    if (g_dump) dump_shader(code, bytes, &si, k);
+    if (!k || g_preset < 0) return code;
+    size_t nwords = 0;
+    const uint32_t *spv = clarity_spirv(&si, &nwords);
+    if (!spv) return code;
+    *kind = k;
+    *out_bytes = nwords * 4;
+    return spv;
+}
+
+static void log_replaced(int kind, const uint32_t *spv, size_t bytes, const char *how) {
+#ifdef _WIN32
+    static volatile LONG count;
+    LONG c = InterlockedIncrement(&count);
+#else
+    static long count;
+    long c = __atomic_add_fetch(&count, 1, __ATOMIC_SEQ_CST);
+#endif
+    if (c > 8) return;
+    // (FNV-1a of the program handed to the driver: the same number is the same program)
+    const char *what = kind >= 1 && kind <= 2 && g_game->what[kind - 1] ? g_game->what[kind - 1] : "the composite";
+    LOG("Clarity replaces %s (shader %ld, program %08x%s)%s\n", what, (long)c, fnv1a(spv, bytes), how,
+        c == 8 ? "; not logging further ones" : "");
+}
+
 // ------------------------------------------------------------------ dispatch
 
 static void *key_of(const void *h) { return *(void *const *)h; }
 
 typedef struct { void *key; VkInstance inst; PFN_vkGetInstanceProcAddr gipa; PFN_vkDestroyInstance destroy; } InstEntry;
-typedef struct { void *key; PFN_vkGetDeviceProcAddr gdpa; PFN_vkCreateShaderModule create_shader; PFN_vkDestroyDevice destroy; } DevEntry;
+typedef struct {
+    void *key;
+    PFN_vkGetDeviceProcAddr gdpa;
+    PFN_vkCreateShaderModule create_shader;
+    PFN_vkCreateGraphicsPipelines create_pipes;
+    PFN_vkDestroyDevice destroy;
+} DevEntry;
 
 #define MAX_ENTRIES 16
 static RwLock g_map_lock = RWLOCK_INIT;
@@ -471,13 +668,18 @@ static void first_instance(void) {
     char exe[PATH_LEN];
     exe_path(exe, sizeof exe);
     LOG("Clear Skies loaded into %s\n", exe);
+    pick_game(exe);
     load_settings();
-    // (Savage Wind 0.6+: with HDR on, it draws with its own HDR version of the tone-mapping shader. The launchers ask
-    // it to keep the game's; either way the layer puts Clarity in whichever of the two it uses.)
-    const char *hdr = getenv("SAVAGEWIND_HDR_TONEMAP");
-    LOG("Savage Wind's HDR tone-mapping: %s\n", hdr && !atoi(hdr)
-            ? "off for Clarity (the game's own tone-mapping is used, also with HDR on)"
-            : "not turned off (if Savage Wind uses it, Clarity replaces it too)");
+    if (!g_game->kind && g_game->note) LOG("%s\n", g_game->note);
+    if (g_dump) LOG("dump: on (clearskies-dump/ next to clearskies.ini)\n");
+    if (g_game == &k_games[0]) {
+        // (Savage Wind 0.6+: with HDR on, it draws with its own HDR version of the tone-mapping shader. The launchers
+        // ask it to keep the game's; either way the layer puts Clarity in whichever of the two it uses.)
+        const char *hdr = getenv("SAVAGEWIND_HDR_TONEMAP");
+        LOG("Savage Wind's HDR tone-mapping: %s\n", hdr && !atoi(hdr)
+                ? "off for Clarity (the game's own tone-mapping is used, also with HDR on)"
+                : "not turned off (if Savage Wind uses it, Clarity replaces it too)");
+    }
 }
 
 static VkResult VKAPI_CALL layer_CreateInstance(const VkInstanceCreateInfo *ci, const VkAllocationCallbacks *a, VkInstance *out) {
@@ -551,6 +753,7 @@ static VkResult VKAPI_CALL layer_CreateDevice(VkPhysicalDevice phys, const VkDev
     if (r != VK_SUCCESS) return r;
 
     DevEntry d = {key_of(*out), next_gdpa, (PFN_vkCreateShaderModule)(void *)next_gdpa(*out, "vkCreateShaderModule"),
+                  (PFN_vkCreateGraphicsPipelines)(void *)next_gdpa(*out, "vkCreateGraphicsPipelines"),
                   (PFN_vkDestroyDevice)(void *)next_gdpa(*out, "vkDestroyDevice")};
     lock_excl(&g_map_lock);
     DevEntry *e = dev_find(NULL);
@@ -576,36 +779,93 @@ static VkResult VKAPI_CALL layer_CreateShaderModule(VkDevice dev, const VkShader
     PFN_vkCreateShaderModule next = e ? e->create_shader : NULL;
     unlock_shared(&g_map_lock);
     if (!next) return VK_ERROR_INITIALIZATION_FAILED;
-    if (g_preset < 0 || !ci || !ci->pCode) return next(dev, ci, a, out);
-
-    ShaderInfo si;
-    int kind = scan_spirv(ci->pCode, ci->codeSize / 4, &si) ? tonemap_kind(&si) : 0;
+    if (!ci || !ci->pCode) return next(dev, ci, a, out);
+    int kind;
+    size_t bytes;
+    const uint32_t *spv = swap_code(ci->pCode, ci->codeSize, &bytes, &kind);
     if (!kind) return next(dev, ci, a, out);
-    size_t nwords = 0;
-    const uint32_t *spv = clarity_spirv(&si, &nwords);
-    if (!spv) return next(dev, ci, a, out);
     VkShaderModuleCreateInfo mine = *ci;
-    mine.codeSize = nwords * 4;
+    mine.codeSize = bytes;
     mine.pCode = spv;
     VkResult r = next(dev, &mine, a, out);
-#ifdef _WIN32
-    static volatile LONG count;
-    LONG c = InterlockedIncrement(&count);
-#else
-    static long count;
-    long c = __atomic_add_fetch(&count, 1, __ATOMIC_SEQ_CST);
-#endif
     if (r != VK_SUCCESS) {
         LOG("the driver refused Clarity's shader (%d): using the game's own\n", r);
         return next(dev, ci, a, out);
     }
-    if (c <= 8) {
-        uint32_t sum = 2166136261u;  // (FNV-1a of the program handed to the driver: the same number is the same program)
-        for (size_t i = 0; i < nwords * 4; i++) sum = (sum ^ ((const unsigned char *)spv)[i]) * 16777619u;
-        LOG("Clarity replaces %s (shader %ld, program %08x)%s\n",
-            kind == 2 ? "Savage Wind's HDR tone-mapping" : "the tone-mapping composite", (long)c, sum,
-            c == 8 ? "; not logging further ones" : "");
+    log_replaced(kind, spv, bytes, "");
+    return r;
+}
+
+// A pipeline whose fragment stage has no module carries the shader's SPIR-V inline, in a VkShaderModuleCreateInfo in
+// the stage's pNext chain (VK_KHR_maintenance5 and graphics pipeline libraries). The same swap applies: the create
+// infos and their stages are copied, and the copy's stage points at a copy of that VkShaderModuleCreateInfo with
+// Clarity's code. Only a VkShaderModuleCreateInfo first in the chain is swapped (the rest of the chain is kept as is).
+static VkResult VKAPI_CALL layer_CreateGraphicsPipelines(VkDevice dev, VkPipelineCache cache, uint32_t n,
+                                                         const VkGraphicsPipelineCreateInfo *ci,
+                                                         const VkAllocationCallbacks *a, VkPipeline *out) {
+    lock_shared(&g_map_lock);
+    DevEntry *e = dev_find(key_of(dev));
+    PFN_vkCreateGraphicsPipelines next = e ? e->create_pipes : NULL;
+    unlock_shared(&g_map_lock);
+    if (!next) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!ci || !n || (g_preset < 0 && !g_dump)) return next(dev, cache, n, ci, a, out);
+
+    VkGraphicsPipelineCreateInfo *infos = NULL;
+    VkPipelineShaderStageCreateInfo *stages = NULL;
+    VkShaderModuleCreateInfo *mods = NULL;
+    int swapped = 0, kinds[8] = {0};
+    const uint32_t *codes[8] = {0};
+    size_t sizes[8] = {0};
+    for (uint32_t i = 0; i < n; i++) {
+        for (uint32_t j = 0; j < ci[i].stageCount && ci[i].pStages; j++) {
+            const VkPipelineShaderStageCreateInfo *st = &ci[i].pStages[j];
+            if (st->module || !(st->stage & VK_SHADER_STAGE_FRAGMENT_BIT)) continue;
+            const VkBaseInStructure *p = (const VkBaseInStructure *)st->pNext;
+            while (p && p->sType != VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) p = p->pNext;
+            if (!p) continue;
+            const VkShaderModuleCreateInfo *m = (const VkShaderModuleCreateInfo *)p;
+            int kind;
+            size_t bytes;
+            const uint32_t *spv = swap_code(m->pCode, m->codeSize, &bytes, &kind);
+            if (!kind) continue;
+            if ((const void *)m != st->pNext) {
+                static int told;
+                if (!told++) LOG("a pipeline's inline composite isn't first in its stage's chain: left as it is\n");
+                continue;
+            }
+            if (!infos) {  // (the first swap: copy every create info and stage once)
+                uint32_t total = 0;
+                for (uint32_t k = 0; k < n; k++) total += ci[k].pStages ? ci[k].stageCount : 0;
+                infos = malloc(n * sizeof *infos);
+                stages = malloc((total ? total : 1) * sizeof *stages);
+                mods = calloc(total ? total : 1, sizeof *mods);
+                if (!infos || !stages || !mods) { free(infos); free(stages); free(mods); return next(dev, cache, n, ci, a, out); }
+                memcpy(infos, ci, n * sizeof *infos);
+                for (uint32_t k = 0, at = 0; k < n; k++) {
+                    if (!ci[k].pStages) continue;
+                    memcpy(stages + at, ci[k].pStages, ci[k].stageCount * sizeof *stages);
+                    infos[k].pStages = stages + at;
+                    at += ci[k].stageCount;
+                }
+            }
+            size_t at = (size_t)(infos[i].pStages - stages) + j;
+            mods[at] = *m;
+            mods[at].pCode = spv;
+            mods[at].codeSize = bytes;
+            stages[at].pNext = &mods[at];
+            if (swapped < 8) kinds[swapped] = kind, codes[swapped] = spv, sizes[swapped] = bytes;
+            swapped++;
+        }
     }
+    if (!infos) return next(dev, cache, n, ci, a, out);
+    VkResult r = next(dev, cache, n, infos, a, out);
+    free(infos), free(stages), free(mods);
+    if (r < 0) {  // (an error; a positive result, such as VK_PIPELINE_COMPILE_REQUIRED, goes back to the game as is)
+        LOG("the driver refused a pipeline with Clarity (%d): using the game's own shader\n", r);
+        return next(dev, cache, n, ci, a, out);
+    }
+    if (r != VK_SUCCESS) return r;
+    for (int k = 0; k < swapped && k < 8; k++) log_replaced(kinds[k], codes[k], sizes[k], ", in a pipeline");
     return r;
 }
 
@@ -618,7 +878,8 @@ static PFN_vkVoidFunction own_function(const char *name);
 
 static PFN_vkVoidFunction VKAPI_CALL layer_GetDeviceProcAddr(VkDevice dev, const char *name) {
     if (!name) return NULL;
-    if (!strcmp(name, "vkGetDeviceProcAddr") || !strcmp(name, "vkCreateShaderModule") || !strcmp(name, "vkDestroyDevice"))
+    if (!strcmp(name, "vkGetDeviceProcAddr") || !strcmp(name, "vkCreateShaderModule") ||
+        !strcmp(name, "vkCreateGraphicsPipelines") || !strcmp(name, "vkDestroyDevice"))
         return own_function(name);
     lock_shared(&g_map_lock);
     DevEntry *e = dev ? dev_find(key_of(dev)) : NULL;
@@ -647,6 +908,7 @@ static PFN_vkVoidFunction own_function(const char *name) {
     if (!strcmp(name, "vkCreateDevice")) return (PFN_vkVoidFunction)layer_CreateDevice;
     if (!strcmp(name, "vkDestroyDevice")) return (PFN_vkVoidFunction)layer_DestroyDevice;
     if (!strcmp(name, "vkCreateShaderModule")) return (PFN_vkVoidFunction)layer_CreateShaderModule;
+    if (!strcmp(name, "vkCreateGraphicsPipelines")) return (PFN_vkVoidFunction)layer_CreateGraphicsPipelines;
     return NULL;
 }
 

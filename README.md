@@ -190,6 +190,18 @@ To report, [open an issue](https://github.com/devall96/ClearSkies/issues) with:
 
 **Never attach game files, dumps, keys or saves.**
 
+### Help bring Clear Skies to another game
+
+Clear Skies is getting ready for more recompiled games, starting with the TOTK PC recomp. For each game it has to learn
+what that game's tone-mapping shader looks like, and the layer can collect what's needed:
+
+1. In `clearskies.ini`, set `dump = 1` under `[debug]`.
+2. Start the game with Clear Skies and play for a minute, outside in daylight.
+3. `clearskies-dump/` now sits next to `clearskies.ini`. Run `python3 tools/dump_report.py clearskies-dump` and
+   [open an issue](https://github.com/devall96/ClearSkies/issues) with its output and `clearskies.log`. The dump holds
+   only shader programs, no game files, but don't attach the `.spv` files unless asked.
+4. Set `dump = 0` again.
+
 ## Build it yourself
 
 On Windows you need [Zig](https://ziglang.org/download/) (a complete C compiler in one download) and [Python 3](https://www.python.org/downloads/):

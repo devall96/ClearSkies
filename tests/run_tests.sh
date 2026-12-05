@@ -35,3 +35,32 @@ for p in $presets; do
 done
 if [ "$failed" -gt 0 ]; then echo "$failed preset(s) failed"; exit 1; fi
 echo "all $count presets ok"
+
+# Game profiles: a game Clear Skies has no matcher for leaves every shader alone, and says why.
+check() {  # name, then a shell test on $log; prints ok or FAIL with the log
+    if eval "$2"; then printf '%-20s ok\n' "$1"; else failed=$((failed + 1)); printf '%-20s FAIL\n%s\n' "$1" "$log"; fi
+}
+printf '[clarity]\r\npreset = serfrost\r\n' >"$CLEARSKIES_INI"
+rm -f "$WORK/clearskies.log"
+CLEARSKIES_GAME=totk "$TEST" "$@" >/dev/null 2>&1 || true
+log=$(cat "$WORK/clearskies.log" 2>/dev/null || true)
+check "game: totk" 'printf "%s" "$log" | grep -q "game: TOTK" && printf "%s" "$log" | grep -q "recognise TOTK" &&
+    ! printf "%s" "$log" | grep -q "replaces"'
+
+# The dump: each small fragment shader once, the known composites marked, and dump_report.py ranks the composite first.
+printf '[clarity]\r\npreset = serfrost\r\n[debug]\r\ndump = 1\r\n' >"$CLEARSKIES_INI"
+rm -rf "$WORK/clearskies-dump" "$WORK/clearskies.log"
+CLEARSKIES_GAME=savage_wind "$TEST" "$@" >/dev/null 2>&1 || true
+log=$(cat "$WORK/clearskies.log" 2>/dev/null || true)
+index=$WORK/clearskies-dump/index.tsv
+check "dump" '[ -f "$index" ] && [ "$(($(wc -l <"$index") - 1))" = 4 ] && [ "$(ls "$WORK/clearskies-dump" | grep -c "\.spv$")" = 4 ] &&
+    awk -F "\t" "\$8 == 1 { a++ } \$8 == 2 { b++ } END { exit !(a == 1 && b == 1) }" "$index" &&
+    printf "%s" "$log" | grep -q "replaces the tone-mapping composite"'
+if command -v python3 >/dev/null 2>&1; then
+    top=$(python3 -I "$ROOT/tools/dump_report.py" "$WORK/clearskies-dump" | awk 'NR == 4 { print $2 }')
+    known=$(awk -F '\t' '$8 == 1 { print $1 }' "$index")
+    log="top: $top, the composite: $known"
+    check "dump_report" '[ -n "$top" ] && [ "$top" = "$known" ]'
+fi
+if [ "$failed" -gt 0 ]; then echo "$failed check(s) failed"; exit 1; fi
+echo "game and dump checks ok"
