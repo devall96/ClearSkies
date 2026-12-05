@@ -436,6 +436,11 @@ static Lib find_shaderc(void) {
             if ((m = LoadLibraryA(p))) return m;
         }
     }
+    layer_dir();  // (a copy shipped with Clear Skies, for games that don't bring their own)
+    if (strlen(g_dir) + 32 < sizeof p) {
+        snprintf(p, sizeof p, "%slibshaderc_shared.dll", g_dir);
+        if ((m = LoadLibraryA(p))) return m;
+    }
     if ((m = LoadLibraryA("libshaderc_shared.dll"))) return m;
     return LoadLibraryA("shaderc_shared.dll");  // (the Vulkan SDK's name)
 }
@@ -465,6 +470,9 @@ static Lib find_shaderc(void) {
         strcpy(s + 1, "libshaderc_shared.so.1");
         if ((m = open_lib(p, "next to the game"))) return m;
     }
+    layer_dir();  // (a copy shipped with Clear Skies, for games that don't bring their own, such as TOTK's port)
+    snprintf(p, sizeof p, "%slibshaderc_shared.so.1", g_dir);
+    if ((m = open_lib(p, "next to Clear Skies"))) return m;
     static const char *const system_names[] = {"libshaderc_shared.so.1", "libshaderc_shared.so", "libshaderc.so.1",
                                                "libshaderc.so"};
     for (size_t i = 0; i < sizeof system_names / sizeof system_names[0]; i++)
@@ -525,7 +533,7 @@ static const uint32_t *clarity_spirv(const ShaderInfo *si, size_t *nwords) {
         char *src = clarity_source(si);
         if (!init || !comp_release || !opt_init || !opt_release || !set_env || !compile || !status || !length || !bytes ||
             !errmsg || !res_release) {
-            LOG(SHADERC_NAME " not found next to the game: Clarity is off\n");
+            LOG(SHADERC_NAME " not found (next to the game, next to Clear Skies or on the system): Clarity is off\n");
         } else if (src) {
             void *c = init(), *o = opt_init();
             set_env(o, 0 /* vulkan */, (1u << 22) | (3u << 12) /* 1.3 */);
