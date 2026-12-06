@@ -385,26 +385,15 @@ static int totk_kind(const ShaderInfo *si) {
 // TOTK's composite ends with a saturation step BOTW's doesn't have, part of the game's own grade (its strength comes
 // from the game's constant buffers, so it changes with the scene): each colour moves away from its brightest channel
 // by f = c4.y (1 - q^2) + c4.x, with q = dot(colour, (2/3, c3.z, c3.z)) - 1. Without it Clarity looks washed out.
-static const char k_totk_post[] =
-    "layout(set = 1, binding = 3, std140) uniform TotkC3 { vec4 c[1]; } totk_c3;\n"
-    "layout(set = 1, binding = 4, std140) uniform TotkC4 { vec4 c[1]; } totk_c4;\n"
-    "vec3 game_post(vec3 c) {\n"
-    "  float m = max(max(c.r, c.g), c.b);\n"
-    "  float q = dot(c, vec3(0.666667, totk_c3.c[0].z, totk_c3.c[0].z)) - 1.0;\n"
-    "  float f = totk_c4.c[0].y * (1.0 - q * q) + totk_c4.c[0].x;\n"
-    "  return mix(vec3(m), c, f);\n"
-    "}\n";
+// TOTK's composite is BOTW's with one more step after the tone map (a saturation curve from its set 1 bindings 3 and 4).
+// Clarity replaces all of it, as it replaces BOTW's whole composite in Savage Wind: with nothing added, Clarity changes
+// TOTK's own look as much as it changes Savage Wind's (measured at seven places both games share).
 
-// TOTK's scenes are darker going into the composite than BOTW's, where Clarity's presets were tuned: in caves and at
-// night their tone curves lose about twice as much light as in Savage Wind. This brings them back to a similar place.
-#ifndef TOTK_EXPOSURE
-#define TOTK_EXPOSURE 1.6f
-#endif
 
 static const Game k_games[] = {
     {"savage_wind", "Savage Wind", {"savagewind", "savage_wind", "savage wind"}, savage_wind_kind,
      {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL, NULL, 1.0f},
-    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", NULL}, 1, 1, 2, k_totk_post, NULL, TOTK_EXPOSURE},
+    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", NULL}, 1, 1, 2, NULL, NULL, 1.0f},
     {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0, NULL,
      "Longshot is supported through its own mods, not this layer: the layer only watches here (dump = 1 works)."},
 };
