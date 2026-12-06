@@ -1123,16 +1123,16 @@ int main(int argc, char **argv) {
             dirty = 1;
             break;
         case SDL_EVENT_DROP_FILE:  // a file dropped on the window: the game
-            if (e.drop.data) set_game(e.drop.data);
+            if (e.drop.data) { g_which = game_of(e.drop.data); set_game(e.drop.data); }
             dirty = 1;
             break;
         default:
             if (e.type == g_ev_picked) {
                 if (e.user.code) {
                     char msg[1024];
-                    SDL_snprintf(msg, sizeof msg, "No file chooser is available here (%s).\n\nDrag " GAME_WORD
-                                 " onto this window instead, or start Clear Skies with --game <path>.",
-                                 e.user.data1 ? (char *)e.user.data1 : "?");
+                    SDL_snprintf(msg, sizeof msg, "No file chooser is available here (%s).\n\nDrag %s onto this "
+                                 "window instead, or start Clear Skies with --game <path>.",
+                                 e.user.data1 ? (char *)e.user.data1 : "?", k_games[g_which].where);
                     tell(SDL_MESSAGEBOX_WARNING, msg);
                 } else set_game(e.user.data1);
                 SDL_free(e.user.data1);
