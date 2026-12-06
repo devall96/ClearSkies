@@ -13,6 +13,10 @@
   a port update that moves them (byte 1440 in its first HDR version, 1472 now) doesn't cap the picture at white.
   In TOTK, Clarity's HDR version also does the port's SDR match (sRGB encoded, decoded with gamma 2.2), so below the
   highlights it looks as Clarity does in SDR: within 0.03 stops from 15 to 120 nits, measured on HDR10 captures.
+  Highlights are built from the scene as the game's HDR builds them (its extended result minus its SDR one, per
+  channel), added to the preset's colour. Before, the preset's colour, already clipped at white, was scaled up, so
+  intense light (fire, lamps, sun on pale walls) blew out into flat white at the display's peak. In TOTK Hateno the
+  frame above 1200 nits went from 1.8% to 0% (the game's own: 0.06%), and fire keeps its colour.
 
 - **A brightness setting.** `brightness` under `[clarity]` scales the light going into the preset (1 is the preset as
   made). Clarity's presets darken night and caves more than the game does; this lets a dark preset be brought back up.

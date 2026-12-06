@@ -34,7 +34,11 @@ static const char k_sdr_out[] = "vec4 clarity_out(vec3 c, vec2 p) { return vec4(
 // In place of a game's HDR tone-mapping, Clarity keeps its highlights above white as the game's HDR does: the game's
 // "extended vanilla" curve (RenoDX's, which both games' HDR shaders use) is BOTW's 1 - e^-x up to a pivot and its
 // tangent above, so up to the pivot the picture is Clarity's exactly, and above it Clarity's colour is scaled by how
-// far that curve goes past the SDR one for this pixel's scene light. The largest channel rolls off from half the
+// far that curve goes past the SDR one for this pixel's scene light.
+// (Replaced: scaling clamped colour blew clipped light out to flat white.) Clarity's colour is clamped at white, so its
+// highlights are rebuilt from the raw scene instead: the game's extended result minus its SDR result, per channel as
+// the game blends them, is added to Clarity's colour. Below white the picture is Clarity's; above it, the game's own
+// highlight detail and colour. The largest channel rolls off from half the
 // display's peak to the peak, and the result is in the game's units (its white times game white), as its shader writes
 // it. The game's settings come from hdr_params(): game white, peak (relative to game white), pivot.
 static const char k_hdr_out[] =
@@ -44,10 +48,15 @@ static const char k_hdr_out[] =
     "vec4 clarity_out(vec3 c, vec2 p) {\n"
     "  vec4 hp = hdr_params();\n"
     "  float game = hp.x > 0.0 ? hp.x : 1.0, peak = hp.y > 1.0 ? hp.y : 1.0, pivot = hp.z > 0.0 ? hp.z : 0.18;\n"
-    "  vec3 x = hdr_tex(t0, p).xyz + texture(t1, p).xyz * scene_gain;\n"
+    "  vec3 x = max(hdr_tex(t0, p).xyz + texture(t1, p).xyz * scene_gain, vec3(0.0));\n"
     "  float lum = max(dot(x, vec3(0.2989, 0.5866, 0.1144)), 0.0);\n"
-    "  float sdr = 1.0 - exp(-lum);\n"
-    "  if (peak > 1.0 && lum > pivot && sdr > 1e-4) c *= hdr_curve(lum, pivot) / sdr;\n"
+    "  if (peak > 1.0) {  // the game's own highlights: its extended result minus its SDR one, per channel\n"
+    "    float sdr = 1.0 - exp(-lum), w = sdr * sdr;\n"
+    "    vec3 hue = lum > 1e-6 ? x / lum : vec3(1.0);\n"
+    "    vec3 sv = clamp(mix(hue * sdr, 1.0 - exp(-x), w), 0.0, 1.0);\n"
+    "    vec3 hv = mix(hue * hdr_curve(lum, pivot), vec3(hdr_curve(x.r, pivot), hdr_curve(x.g, pivot), hdr_curve(x.b, pivot)), w);\n"
+    "    c += max(hv - sv, vec3(0.0));\n"
+    "  }\n"
     "  float g = hdr_gamma();\n"
     "  if (g > 0.0) {  // the game's SDR match: encoded as sRGB, decoded with a power curve, as an SDR screen shows it\n"
     "    vec3 e = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));\n"
