@@ -191,7 +191,9 @@ def write_ini(blocks, names, order, params):
           "; dump = 1 writes the game's small fragment shaders to clearskies-dump/ next to this file, to find a new game's",
           "; tone-mapping shader (tools/dump_report.py ranks them). Leave it at 0 to play.",
           "dump = 0",
-          "", "[launcher]", "game = ", ""]
+          "", "[launcher]",
+          "; Set by the launcher: where each game is, and which one Play starts (savagewind or totk).",
+          "game = ", "totk_game = ", "play = savagewind", ""]
     path = ROOT / "clearskies.ini"
     path.write_text("\n".join(o), encoding="utf-8", newline="\r\n")
     print(f"gen_presets: -> {path.relative_to(ROOT)}")
