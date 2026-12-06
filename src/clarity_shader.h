@@ -57,16 +57,18 @@ static const char k_hdr_out[] =
     "}\n";
 
 // Each game's HDR settings, read where its HDR shader reads them; hdr_params(): game white, peak, pivot, alpha.
-// Savage Wind: push constants (p[0]: game white, peak, pivot, hue); it writes alpha 1.
+// Savage Wind: push constants (p[0]: game white, peak, pivot, hue); it writes alpha 1. (No % in these strings but %d.)
 static const char k_hdr_savage_wind[] =
     "layout(push_constant) uniform VkHdrParams { vec4 p[5]; } sw_hdr;\n"
     "vec4 hdr_params() { return vec4(sw_hdr.p[0].xyz, 1.0); }\n";
-// TOTK's port: its support buffer's hdr (game white / HUD white, peak / game white, hue) at byte 1440; pivot 0.18.
+// TOTK's port: its support buffer's hdr (game white / HUD white, peak / game white, hue), at the byte its own HDR shader
+// reads it (1440 in its first HDR version, 1472 now; pad[] is sized from that shader); pivot 0.18. (A format string:
+// every game's is given the pad count.)
 static const char k_hdr_totk[] =
-    "layout(set = 1, binding = 0, std140) uniform SupportBuffer { vec4 pad[90]; vec4 hdr; } support_buffer;\n"
+    "layout(set = 1, binding = 0, std140) uniform SupportBuffer { vec4 pad[%d]; vec4 hdr; } support_buffer;\n"
     "vec4 hdr_params() { return vec4(support_buffer.hdr.xy, 0.18, 0.0); }\n";
 
-// Cemu's main(), with Savage Wind's names. Clamped to [0, 1] and alpha 0, as the game's own composite writes it.
+// Cemu's main(), with Savage Wind's names. Clamped to [0, 1], then written by clarity_out() (k_sdr_out or k_hdr_out).
 static const char k_main[] =
     "void main() {\n"
     "  vec3 bloom = texture(t1, v0.xy).xyz * scene_gain;\n"
@@ -138,5 +140,5 @@ static const char k_main[] =
     "#if (vibpass == 1)\n"
     "  color = VibrancePass(color);\n"
     "#endif\n"
-    "  c0 = vec4(clamp(game_post(color), 0.0, 1.0), 0.0);\n"
+    "  c0 = clarity_out(clamp(game_post(color), 0.0, 1.0), v0.xy);\n"
     "}\n";

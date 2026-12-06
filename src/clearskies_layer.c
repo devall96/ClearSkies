@@ -367,6 +367,38 @@ static int savage_wind_kind(const ShaderInfo *si) {
     return 0;
 }
 
+// The byte offset of the last member of the uniform block at (set, binding), or -1: where TOTK's port keeps its HDR
+// settings in the support buffer (its HDR shader declares them past the translator's own fields, which can grow).
+static long ubo_last_offset(const uint32_t *w, size_t n, uint32_t set, uint32_t binding) {
+    if (n < 5 || w[0] != 0x07230203u) return -1;
+    uint32_t bound = w[3];
+    if (!bound || bound > (1u << 22)) return -1;
+    uint32_t *a = calloc((size_t)bound * 5, sizeof *a);  // per id: set+1, binding+1, pointee, last offset+1, var type
+    if (!a) return -1;
+    uint32_t *set_of = a, *bind_of = a + bound, *pointee = a + 2 * bound, *last = a + 3 * bound, *var_type = a + 4 * bound;
+    for (size_t i = 5; i < n;) {
+        uint32_t wc = w[i] >> 16, op = w[i] & 0xFFFF;
+        if (!wc || i + wc > n) break;
+        const uint32_t *x = w + i;
+        if (op == 71 && wc >= 4 && x[1] < bound) {  // OpDecorate DescriptorSet / Binding
+            if (x[2] == 34) set_of[x[1]] = x[3] + 1;
+            else if (x[2] == 33) bind_of[x[1]] = x[3] + 1;
+        } else if (op == 32 && wc >= 4 && x[1] < bound) pointee[x[1]] = x[3];                 // OpTypePointer
+        else if (op == 59 && wc >= 4 && x[2] < bound) var_type[x[2]] = x[1];                // OpVariable
+        else if (op == 72 && wc >= 5 && x[1] < bound && x[3] == 35 && x[4] + 1 > last[x[1]])
+            last[x[1]] = x[4] + 1;  // OpMemberDecorate Offset (before the struct's type: the largest is the last member's)
+        i += wc;
+    }
+    long off = -1;
+    for (uint32_t id = 0; id < bound && off < 0; id++)
+        if (set_of[id] == set + 1 && bind_of[id] == binding + 1 && var_type[id] < bound) {
+            uint32_t st = pointee[var_type[id]];
+            if (st < bound && last[st]) off = (long)last[st] - 1;
+        }
+    free(a);
+    return off;
+}
+
 static int has_binding(const ShaderInfo *si, int set, int binding) {
     for (int i = 0; i < si->nbind; i++)
         if (si->bind_set[i] == set && si->bind_num[i] == binding) return 1;
@@ -514,6 +546,7 @@ static Lib find_shaderc(void) {
 
 // Clarity's GLSL for the current settings; v0 interpolation as in the shader it replaces; hdr: in place of the game's
 // HDR tone map (its highlights kept above white).
+static long g_hdr_offset = 1440;  // (TOTK: where its HDR shader reads the support buffer's hdr; set from that shader)
 static int round_int(float v) { return (int)(v + (v < 0 ? -0.5f : 0.5f)); }
 
 static char *clarity_source(const ShaderInfo *si, int hdr) {
@@ -539,7 +572,9 @@ static char *clarity_source(const ShaderInfo *si, int hdr) {
                   game_exposure() * g_brightness);
     n += snprintf(s + n, cap - n, "#define V0_INTERP %s\n", si->v0_flat ? "flat" : si->v0_noperspective ? "noperspective" : "");
     n += snprintf(s + n, cap - n, k_interface, g_game->set, g_game->scene_binding, g_game->set, g_game->bloom_binding);
-    n += snprintf(s + n, cap - n, "%s%s%s", post, params, out);
+    n += snprintf(s + n, cap - n, "%s", post);
+    n += snprintf(s + n, cap - n, params, (int)(g_hdr_offset / 16));
+    n += snprintf(s + n, cap - n, "%s", out);
     memcpy(s + n, k_cemu_functions, sizeof k_cemu_functions - 1), n += (int)sizeof k_cemu_functions - 1;
     memcpy(s + n, k_main, sizeof k_main);
     return s;
@@ -673,6 +708,13 @@ static const uint32_t *swap_code(const uint32_t *code, size_t bytes, size_t *out
     if (g_dump) dump_shader(code, bytes, &si, k);
     if (!k || g_preset < 0) return code;
     size_t nwords = 0;
+    if (k == 2 && g_game->hdr) {
+        long off = ubo_last_offset(code, bytes / 4, 1, 0);
+        if (off > 0 && off % 16 == 0 && off != g_hdr_offset) {
+            g_hdr_offset = off;
+            LOG("the game's HDR settings: support buffer byte %ld\n", off);
+        }
+    }
     const uint32_t *spv = clarity_spirv(&si, k == 2 && g_game->hdr, &nwords);
     if (!spv) return code;
     *kind = k;

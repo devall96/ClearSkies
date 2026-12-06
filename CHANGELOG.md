@@ -9,6 +9,8 @@
   HDR curve takes them (RenoDX's "extended vanilla"), rolling off to the display's peak, at the game's HDR brightness.
   The launchers no longer set `SAVAGEWIND_HDR_TONEMAP`; setting it to 0 by hand still gives the SDR picture.
   TOTK's port shows HDR on Linux only through Wayland (`SDL_VIDEO_DRIVER=wayland`).
+  In TOTK the layer reads where the port keeps its HDR settings (game white, peak) from the port's own HDR shader, so
+  a port update that moves them (byte 1440 in its first HDR version, 1472 now) doesn't cap the picture at white.
 
 - **A brightness setting.** `brightness` under `[clarity]` scales the light going into the preset (1 is the preset as
   made). Clarity's presets darken night and caves more than the game does; this lets a dark preset be brought back up.
