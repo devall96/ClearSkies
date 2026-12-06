@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **HDR highlights with a preset on**, in Savage Wind and TOTK. With HDR on, Clarity used to stop at white: in Savage
+  Wind the launchers turned its HDR tone-mapping off (`SAVAGEWIND_HDR_TONEMAP=0`), and in TOTK Clarity replaced the
+  port's HDR tone-mapping with the SDR picture. Now Clarity replaces each game's HDR tone-mapping with an HDR version:
+  up to the game's pivot the picture is the preset's exactly, and above it highlights go past white as the game's own
+  HDR curve takes them (RenoDX's "extended vanilla"), rolling off to the display's peak, at the game's HDR brightness.
+  The launchers no longer set `SAVAGEWIND_HDR_TONEMAP`; setting it to 0 by hand still gives the SDR picture.
+  TOTK's port shows HDR on Linux only through Wayland (`SDL_VIDEO_DRIVER=wayland`).
+
 - **A brightness setting.** `brightness` under `[clarity]` scales the light going into the preset (1 is the preset as
   made). Clarity's presets darken night and caves more than the game does; this lets a dark preset be brought back up.
 - **TOTK: Clarity as in Savage Wind.** Clarity now replaces TOTK's whole composite, its saturation step included, with

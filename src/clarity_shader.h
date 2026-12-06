@@ -28,6 +28,44 @@ static const char k_interface[] =
 // colour just before it is written. Savage Wind's composite has none.
 static const char k_no_post[] = "vec3 game_post(vec3 c) { return c; }\n";
 
+// Writing the colour out. In place of the game's own composite: as it writes it (0..1, alpha 0).
+static const char k_sdr_out[] = "vec4 clarity_out(vec3 c, vec2 p) { return vec4(c, 0.0); }\n";
+
+// In place of a game's HDR tone-mapping, Clarity keeps its highlights above white as the game's HDR does: the game's
+// "extended vanilla" curve (RenoDX's, which both games' HDR shaders use) is BOTW's 1 - e^-x up to a pivot and its
+// tangent above, so up to the pivot the picture is Clarity's exactly, and above it Clarity's colour is scaled by how
+// far that curve goes past the SDR one for this pixel's scene light. The largest channel rolls off from half the
+// display's peak to the peak, and the result is in the game's units (its white times game white), as its shader writes
+// it. The game's settings come from hdr_params(): game white, peak (relative to game white), pivot.
+static const char k_hdr_out[] =
+    "float hdr_curve(float x, float pivot) {\n"
+    "  return x <= pivot ? 1.0 - exp(-x) : 1.0 - exp(-pivot) + exp(-pivot) * (x - pivot);\n"
+    "}\n"
+    "vec4 clarity_out(vec3 c, vec2 p) {\n"
+    "  vec4 hp = hdr_params();\n"
+    "  float game = hp.x > 0.0 ? hp.x : 1.0, peak = hp.y > 1.0 ? hp.y : 1.0, pivot = hp.z > 0.0 ? hp.z : 0.18;\n"
+    "  vec3 x = hdr_tex(t0, p).xyz + texture(t1, p).xyz * scene_gain;\n"
+    "  float lum = max(dot(x, vec3(0.2989, 0.5866, 0.1144)), 0.0);\n"
+    "  float sdr = 1.0 - exp(-lum);\n"
+    "  if (peak > 1.0 && lum > pivot && sdr > 1e-4) c *= hdr_curve(lum, pivot) / sdr;\n"
+    "  float top = max(c.r, max(c.g, c.b)), knee = 0.5 * peak;\n"
+    "  if (peak > 1.0 && top > knee) {\n"
+    "    float r = peak - knee;\n"
+    "    c *= (knee + r * (1.0 - exp(-(top - knee) / r))) / top;\n"
+    "  }\n"
+    "  return vec4(max(c, vec3(0.0)) * game, hp.w);\n"
+    "}\n";
+
+// Each game's HDR settings, read where its HDR shader reads them; hdr_params(): game white, peak, pivot, alpha.
+// Savage Wind: push constants (p[0]: game white, peak, pivot, hue); it writes alpha 1.
+static const char k_hdr_savage_wind[] =
+    "layout(push_constant) uniform VkHdrParams { vec4 p[5]; } sw_hdr;\n"
+    "vec4 hdr_params() { return vec4(sw_hdr.p[0].xyz, 1.0); }\n";
+// TOTK's port: its support buffer's hdr (game white / HUD white, peak / game white, hue) at byte 1440; pivot 0.18.
+static const char k_hdr_totk[] =
+    "layout(set = 1, binding = 0, std140) uniform SupportBuffer { vec4 pad[90]; vec4 hdr; } support_buffer;\n"
+    "vec4 hdr_params() { return vec4(support_buffer.hdr.xy, 0.18, 0.0); }\n";
+
 // Cemu's main(), with Savage Wind's names. Clamped to [0, 1] and alpha 0, as the game's own composite writes it.
 static const char k_main[] =
     "void main() {\n"

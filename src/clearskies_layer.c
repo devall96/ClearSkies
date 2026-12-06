@@ -352,6 +352,7 @@ typedef struct {
     const char *post;                      // GLSL: the game's own finishing step, game_post() (NULL: none)
     const char *note;                      // logged when the game has no matcher yet
     float exposure;                        // the scene's gain before Clarity's tone map (0: 1); brightness scales it
+    const char *hdr;                       // GLSL: hdr_params() for Clarity in place of the game's HDR tone map (kind 2)
 } Game;
 
 // 1: the game's own composite. 2: Savage Wind's HDR version of it (Savage Wind 0.6+, HDR on), which it builds from
@@ -398,8 +399,8 @@ static int totk_kind(const ShaderInfo *si) {
 
 static const Game k_games[] = {
     {"savage_wind", "Savage Wind", {"savagewind", "savage_wind", "savage wind"}, savage_wind_kind,
-     {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL, NULL, 1.0f},
-    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", "TOTK's HDR tone-mapping"}, 1, 1, 2, NULL, NULL, 1.0f},
+     {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL, NULL, 1.0f, k_hdr_savage_wind},
+    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", "TOTK's HDR tone-mapping"}, 1, 1, 2, NULL, NULL, 1.0f, k_hdr_totk},
     {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0, NULL,
      "Longshot is supported through its own mods, not this layer: the layer only watches here (dump = 1 works)."},
 };
@@ -511,12 +512,15 @@ static Lib find_shaderc(void) {
 }
 #endif
 
-// Clarity's GLSL for the current settings; v0 interpolation as in the shader it replaces.
+// Clarity's GLSL for the current settings; v0 interpolation as in the shader it replaces; hdr: in place of the game's
+// HDR tone map (its highlights kept above white).
 static int round_int(float v) { return (int)(v + (v < 0 ? -0.5f : 0.5f)); }
 
-static char *clarity_source(const ShaderInfo *si) {
+static char *clarity_source(const ShaderInfo *si, int hdr) {
     const char *post = g_game->post ? g_game->post : k_no_post;
-    size_t cap = sizeof k_interface + strlen(post) + sizeof k_cemu_functions + sizeof k_main + 16384;
+    const char *out = hdr ? k_hdr_out : k_sdr_out, *params = hdr ? g_game->hdr : "";
+    size_t cap = sizeof k_interface + strlen(post) + strlen(out) + strlen(params) + sizeof k_cemu_functions +
+                 sizeof k_main + 16384;
     char *s = malloc(cap);
     if (!s) return NULL;
     int n = snprintf(s, cap, "#version 460\n// Clarity (Cemu graphic packs, CC0) for %s: %s\n", g_game->title,
@@ -535,20 +539,20 @@ static char *clarity_source(const ShaderInfo *si) {
                   game_exposure() * g_brightness);
     n += snprintf(s + n, cap - n, "#define V0_INTERP %s\n", si->v0_flat ? "flat" : si->v0_noperspective ? "noperspective" : "");
     n += snprintf(s + n, cap - n, k_interface, g_game->set, g_game->scene_binding, g_game->set, g_game->bloom_binding);
-    n += snprintf(s + n, cap - n, "%s", post);
+    n += snprintf(s + n, cap - n, "%s%s%s", post, params, out);
     memcpy(s + n, k_cemu_functions, sizeof k_cemu_functions - 1), n += (int)sizeof k_cemu_functions - 1;
     memcpy(s + n, k_main, sizeof k_main);
     return s;
 }
 
 static RwLock g_compile_lock = RWLOCK_INIT;
-static uint32_t *g_spv[3];  // by v0 interpolation: smooth, noperspective, flat
-static size_t g_spv_words[3];
-static int g_failed[3];
+static uint32_t *g_spv[6];  // by v0 interpolation (smooth, noperspective, flat), then +3 for the HDR version
+static size_t g_spv_words[6];
+static int g_failed[6];
 
 // Clarity's SPIR-V (compiled on first use, kept for the session), or NULL to leave the game's shader alone.
-static const uint32_t *clarity_spirv(const ShaderInfo *si, size_t *nwords) {
-    int v = si->v0_flat ? 2 : si->v0_noperspective ? 1 : 0;
+static const uint32_t *clarity_spirv(const ShaderInfo *si, int hdr, size_t *nwords) {
+    int v = (si->v0_flat ? 2 : si->v0_noperspective ? 1 : 0) + (hdr ? 3 : 0);
     lock_excl(&g_compile_lock);
     if (!g_spv[v] && !g_failed[v]) {
         g_failed[v] = 1;
@@ -564,7 +568,7 @@ static const uint32_t *clarity_spirv(const ShaderInfo *si, size_t *nwords) {
         PFN_sc_bytes bytes = sc ? (PFN_sc_bytes)lib_sym(sc, "shaderc_result_get_bytes") : NULL;
         PFN_sc_bytes errmsg = sc ? (PFN_sc_bytes)lib_sym(sc, "shaderc_result_get_error_message") : NULL;
         PFN_sc_release res_release = sc ? (PFN_sc_release)lib_sym(sc, "shaderc_result_release") : NULL;
-        char *src = clarity_source(si);
+        char *src = clarity_source(si, hdr);
         if (!init || !comp_release || !opt_init || !opt_release || !set_env || !compile || !status || !length || !bytes ||
             !errmsg || !res_release) {
             LOG(SHADERC_NAME " not found (next to the game, next to Clear Skies or on the system): Clarity is off\n");
@@ -579,7 +583,7 @@ static const uint32_t *clarity_spirv(const ShaderInfo *si, size_t *nwords) {
                     memcpy(g_spv[v], bytes(r), len);
                     g_spv_words[v] = len / 4;
                     g_failed[v] = 0;
-                    LOG("Clarity compiled (%zu bytes of SPIR-V)\n", len);
+                    LOG("Clarity compiled%s (%zu bytes of SPIR-V)\n", hdr ? " for HDR" : "", len);
                 }
             } else {
                 LOG("Clarity failed to compile (check the values in clearskies.ini):\n%s\n", errmsg(r));
@@ -669,7 +673,7 @@ static const uint32_t *swap_code(const uint32_t *code, size_t bytes, size_t *out
     if (g_dump) dump_shader(code, bytes, &si, k);
     if (!k || g_preset < 0) return code;
     size_t nwords = 0;
-    const uint32_t *spv = clarity_spirv(&si, &nwords);
+    const uint32_t *spv = clarity_spirv(&si, k == 2 && g_game->hdr, &nwords);
     if (!spv) return code;
     *kind = k;
     *out_bytes = nwords * 4;
@@ -729,12 +733,12 @@ static void first_instance(void) {
     if (!g_game->kind && g_game->note) LOG("%s\n", g_game->note);
     if (g_dump) LOG("dump: on (clearskies-dump/ next to clearskies.ini)\n");
     if (g_game == &k_games[0]) {
-        // (Savage Wind 0.6+: with HDR on, it draws with its own HDR version of the tone-mapping shader. The launchers
-        // ask it to keep the game's; either way the layer puts Clarity in whichever of the two it uses.)
+        // (Savage Wind 0.6+: with HDR on, it draws with its own HDR version of the tone-mapping shader, which the layer
+        // replaces with Clarity's HDR version. SAVAGEWIND_HDR_TONEMAP=0, set by hand, makes it keep the game's.)
         const char *hdr = getenv("SAVAGEWIND_HDR_TONEMAP");
         LOG("Savage Wind's HDR tone-mapping: %s\n", hdr && !atoi(hdr)
-                ? "off for Clarity (the game's own tone-mapping is used, also with HDR on)"
-                : "not turned off (if Savage Wind uses it, Clarity replaces it too)");
+                ? "turned off by SAVAGEWIND_HDR_TONEMAP=0 (Clarity without HDR highlights)"
+                : "on (with HDR on, Clarity replaces it and keeps the highlights above white)");
     }
 }
 
