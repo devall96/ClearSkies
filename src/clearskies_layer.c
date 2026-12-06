@@ -375,11 +375,17 @@ static int has_binding(const ShaderInfo *si, int set, int binding) {
 // TOTK PC recomp: the same composite as BOTW's (the 10000 clamp, the 0.2989 luma and -log2(e)), as its port
 // translates it: fragment resources in set 1 from binding 0 (the port's support buffer), the HDR scene and the bloom at
 // bindings 1 and 2, and the game's two constant buffers at 3 and 4 (which Clarity doesn't read).
+// With HDR on, the port runs its own tone map in the composite's place (shaders/hdr_tonemap.frag): the same five
+// bindings and the same clamp (its luma weight is rounded differently), and the sRGB constants of its curve instead
+// of -log2(e). Clarity replaces it too,
+// as in Savage Wind: the picture is Clarity's either way.
 static int totk_kind(const ShaderInfo *si) {
-    if (!si->fragment || !si->c_clamp || !si->c_luma || !si->c_log2e || si->push || si->nbind != 5) return 0;
+    if (!si->fragment || !si->c_clamp || si->push || si->nbind != 5) return 0;
     for (int b = 0; b <= 4; b++)
         if (!has_binding(si, 1, b)) return 0;
-    return 1;
+    if (si->c_luma && si->c_log2e) return 1;
+    if (si->c_srgb_slope && si->c_srgb_knee) return 2;
+    return 0;
 }
 
 // TOTK's composite ends with a saturation step BOTW's doesn't have, part of the game's own grade (its strength comes
@@ -393,7 +399,7 @@ static int totk_kind(const ShaderInfo *si) {
 static const Game k_games[] = {
     {"savage_wind", "Savage Wind", {"savagewind", "savage_wind", "savage wind"}, savage_wind_kind,
      {"the tone-mapping composite", "Savage Wind's HDR tone-mapping"}, 1, 32, 33, NULL, NULL, 1.0f},
-    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", NULL}, 1, 1, 2, NULL, NULL, 1.0f},
+    {"totk", "TOTK PC recomp", {"totk"}, totk_kind, {"the tone-mapping composite", "TOTK's HDR tone-mapping"}, 1, 1, 2, NULL, NULL, 1.0f},
     {"longshot", "Longshot", {"longshot-game", "longshot"}, NULL, {NULL, NULL}, 0, 0, 0, NULL,
      "Longshot is supported through its own mods, not this layer: the layer only watches here (dump = 1 works)."},
 };
