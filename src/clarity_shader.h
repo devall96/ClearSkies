@@ -48,6 +48,11 @@ static const char k_hdr_out[] =
     "  float lum = max(dot(x, vec3(0.2989, 0.5866, 0.1144)), 0.0);\n"
     "  float sdr = 1.0 - exp(-lum);\n"
     "  if (peak > 1.0 && lum > pivot && sdr > 1e-4) c *= hdr_curve(lum, pivot) / sdr;\n"
+    "  float g = hdr_gamma();\n"
+    "  if (g > 0.0) {  // the game's SDR match: encoded as sRGB, decoded with a power curve, as an SDR screen shows it\n"
+    "    vec3 e = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));\n"
+    "    c = pow(max(e, vec3(0.0)), vec3(g));\n"
+    "  }\n"
     "  float top = max(c.r, max(c.g, c.b)), knee = 0.5 * peak;\n"
     "  if (peak > 1.0 && top > knee) {\n"
     "    float r = peak - knee;\n"
@@ -56,17 +61,22 @@ static const char k_hdr_out[] =
     "  return vec4(max(c, vec3(0.0)) * game, hp.w);\n"
     "}\n";
 
-// Each game's HDR settings, read where its HDR shader reads them; hdr_params(): game white, peak, pivot, alpha.
+// Each game's HDR settings, read where its HDR shader reads them; hdr_params(): game white, peak, pivot, alpha;
+// hdr_gamma(): the power curve its HDR shader matches SDR with (0: none). TOTK's port always matches gamma 2.2 in its
+// tone map (it encodes as sRGB and decodes with 2.2, as most SDR screens and KDE's HDR mode show SDR). Savage Wind does
+// its HDR gamma option when presenting (its tone map only uses it for the peak), so not here.
 // Savage Wind: push constants (p[0]: game white, peak, pivot, hue); it writes alpha 1. (No % in these strings but %d.)
 static const char k_hdr_savage_wind[] =
     "layout(push_constant) uniform VkHdrParams { vec4 p[5]; } sw_hdr;\n"
-    "vec4 hdr_params() { return vec4(sw_hdr.p[0].xyz, 1.0); }\n";
+    "vec4 hdr_params() { return vec4(sw_hdr.p[0].xyz, 1.0); }\n"
+    "float hdr_gamma() { return 0.0; }\n";
 // TOTK's port: its support buffer's hdr (game white / HUD white, peak / game white, hue), at the byte its own HDR shader
 // reads it (1440 in its first HDR version, 1472 now; pad[] is sized from that shader); pivot 0.18. (A format string:
 // every game's is given the pad count.)
 static const char k_hdr_totk[] =
     "layout(set = 1, binding = 0, std140) uniform SupportBuffer { vec4 pad[%d]; vec4 hdr; } support_buffer;\n"
-    "vec4 hdr_params() { return vec4(support_buffer.hdr.xy, 0.18, 0.0); }\n";
+    "vec4 hdr_params() { return vec4(support_buffer.hdr.xy, 0.18, 0.0); }\n"
+    "float hdr_gamma() { return 2.2; }\n";
 
 // Cemu's main(), with Savage Wind's names. Clamped to [0, 1], then written by clarity_out() (k_sdr_out or k_hdr_out).
 static const char k_main[] =

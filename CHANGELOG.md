@@ -11,6 +11,8 @@
   TOTK's port shows HDR on Linux only through Wayland (`SDL_VIDEO_DRIVER=wayland`).
   In TOTK the layer reads where the port keeps its HDR settings (game white, peak) from the port's own HDR shader, so
   a port update that moves them (byte 1440 in its first HDR version, 1472 now) doesn't cap the picture at white.
+  In TOTK, Clarity's HDR version also does the port's SDR match (sRGB encoded, decoded with gamma 2.2), so below the
+  highlights it looks as Clarity does in SDR: within 0.03 stops from 15 to 120 nits, measured on HDR10 captures.
 
 - **A brightness setting.** `brightness` under `[clarity]` scales the light going into the preset (1 is the preset as
   made). Clarity's presets darken night and caves more than the game does; this lets a dark preset be brought back up.
