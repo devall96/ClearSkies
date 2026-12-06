@@ -1,8 +1,12 @@
-# Clear Skies for Linux.
+# Clear Skies, built and tested on every push.
 # - build-and-test: builds the layer with build.sh and runs the layer test against every preset on Mesa's software
 #   Vulkan driver (lavapipe) with Ubuntu's shaderc.
-# - appimage: builds the AppImage on Ubuntu 22.04 (glibc 2.35, like Savage Wind) with tools/appimage.sh, then tests
-#   it the way players use it (tests/appimage_test.sh). The AppImage and pictures of its window are kept as downloads.
+# - appimage: builds the AppImage on Ubuntu 22.04 (glibc 2.35, like Savage Wind) with tools/appimage.sh (shaderc
+#   included), then tests it the way players use it (tests/appimage_test.sh), Savage Wind and TOTK. The AppImage and
+#   pictures of its window are kept as downloads.
+# - windows: builds ClearSkies.exe, the layer and shaderc, checks that shaderc compiles and the window opens, and
+#   makes the zip players download. (No game runs here: Windows play is tested by players.)
+# - release: for a tag v*, a DRAFT GitHub release with the AppImage and the zip. Nothing is public until it's published.
 name: Linux
 
 on:
@@ -33,6 +37,10 @@ jobs:
           apt-get update -q
           DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends             ca-certificates curl git file build-essential cmake ninja-build pkg-config python3             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev             libwayland-dev libxkbcommon-dev wayland-protocols libdecor-0-dev libdbus-1-dev             libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: build/appimage/shaderc
+          key: shaderc-linux-${{ hashFiles('tools/appimage.sh') }}
       - name: Build the AppImage
         run: bash tools/appimage.sh
       - uses: actions/upload-artifact@v4
@@ -61,3 +69,105 @@ jobs:
         with:
           name: window-pictures
           path: build/appimage-test/*.png
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - name: Build Clear Skies (build.ps1, with Zig)
+        run: powershell -ExecutionPolicy Bypass -File build.ps1
+      - uses: actions/cache@v4
+        id: shaderc
+        with:
+          path: build/shaderc-win
+          key: shaderc-win-v2024.0-${{ hashFiles('.github/workflows/linux.yml') }}
+      - name: Build shaderc (v2024.0, MSVC, C runtime linked in)
+        if: steps.shaderc.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 --branch v2024.0 https://github.com/google/shaderc build/shaderc-src
+          python build/shaderc-src/utils/git-sync-deps
+          cmake -S build/shaderc-src -B build/shaderc-build -A x64 -DSHADERC_SKIP_TESTS=ON -DSHADERC_SKIP_EXAMPLES=ON `
+            -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DSHADERC_SKIP_INSTALL=ON -DSHADERC_ENABLE_SHARED_CRT=OFF `
+            -DSPIRV_SKIP_TESTS=ON -DSPIRV_SKIP_EXECUTABLES=ON -DENABLE_GLSLANG_BINARIES=OFF
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build/shaderc-build --config Release --target shaderc_shared
+          if ($LASTEXITCODE) { exit 1 }
+          New-Item -ItemType Directory -Force build/shaderc-win/licenses | Out-Null
+          Copy-Item build/shaderc-build/libshaderc/Release/shaderc_shared.dll build/shaderc-win/libshaderc_shared.dll
+          Copy-Item build/shaderc-src/LICENSE build/shaderc-win/licenses/shaderc-LICENSE.txt
+          Copy-Item build/shaderc-src/third_party/glslang/LICENSE.txt build/shaderc-win/licenses/glslang-LICENSE.txt
+          Copy-Item build/shaderc-src/third_party/spirv-tools/LICENSE build/shaderc-win/licenses/SPIRV-Tools-LICENSE.txt
+          Copy-Item build/shaderc-src/third_party/spirv-headers/LICENSE build/shaderc-win/licenses/SPIRV-Headers-LICENSE.txt
+      - name: Put shaderc in the mod's folder
+        shell: pwsh
+        run: Copy-Item -Recurse -Force build/shaderc-win/* dist/ClearSkies/
+      - name: shaderc compiles a shader (loaded the way the layer loads it)
+        shell: pwsh
+        run: |
+          python -c "import ctypes,sys; d=ctypes.CDLL(r'dist/ClearSkies/libshaderc_shared.dll'); d.shaderc_compiler_initialize.restype=ctypes.c_void_p; d.shaderc_compile_into_spv.restype=ctypes.c_void_p; d.shaderc_compile_into_spv.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.c_size_t,ctypes.c_int,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_void_p]; d.shaderc_result_get_compilation_status.argtypes=[ctypes.c_void_p]; d.shaderc_result_get_length.argtypes=[ctypes.c_void_p]; d.shaderc_result_get_length.restype=ctypes.c_size_t; c=d.shaderc_compiler_initialize(); src=b'#version 450\nlayout(location=0) out vec4 o; void main(){o=vec4(1);}'; r=d.shaderc_compile_into_spv(c,src,len(src),1,b'x.frag',b'main',None); st=d.shaderc_result_get_compilation_status(r); n=d.shaderc_result_get_length(r); print('status',st,'spir-v bytes',n); sys.exit(st!=0 or n<100)"
+      - name: The window opens (Savage Wind, then TOTK) and pictures of it
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force build/windows-test | Out-Null
+          function Shot($name) {
+            $p = Start-Process dist/ClearSkies/ClearSkies.exe -PassThru
+            Start-Sleep 4
+            if ($p.HasExited) { throw "ClearSkies.exe closed by itself ($name)" }
+            try {  # (a picture only: a runner without a desktop to capture doesn't fail the test)
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save("build/windows-test/$name.png")
+            } catch { Write-Warning "no picture of $name`: $_" }
+            Stop-Process $p
+          }
+          Shot "window-savagewind"
+          $ini = "dist/ClearSkies/clearskies.ini"
+          (Get-Content $ini) -replace '^play = .*', 'play = totk' | Set-Content $ini
+          Shot "window-totk"
+          (Get-Content $ini) -replace '^play = .*', 'play = savagewind' | Set-Content $ini
+      - name: Zip it the way players get it
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path src/launcher.c -Pattern 'APP_VERSION L"([^"]+)"').Matches[0].Groups[1].Value
+          Remove-Item dist/ClearSkies/clearskies.log -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist/ClearSkies -DestinationPath "dist/ClearSkies-$v.zip"
+          Get-ChildItem dist/ClearSkies | Format-Table Name, Length -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClearSkies-Windows
+          path: dist/ClearSkies-*.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-window-pictures
+          path: build/windows-test/*.png
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-and-test, appimage-test, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClearSkies-AppImage
+          path: out
+      - uses: actions/download-artifact@v4
+        with:
+          name: ClearSkies-Windows
+          path: out
+      - name: A draft release (publish it by hand on GitHub)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=.github/release-notes/${GITHUB_REF_NAME}.md
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "$GITHUB_REF_NAME" out/* --draft --title "Clear Skies ${GITHUB_REF_NAME#v}" --notes-file "$notes"

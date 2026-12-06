@@ -1,13 +1,14 @@
-// Clear Skies: the launcher. A mod for Savage Wind that adds Cemu's Clarity presets.
+// Clear Skies: the launcher. A mod for Savage Wind and the TOTK PC recomp that adds Cemu's Clarity presets.
 //
-// Shows a small window to pick the Clarity preset and where savagewind.exe is, saves both to clearskies.ini, then
+// Shows a small window to pick the Clarity preset, the game (Savage Wind or TOTK) and where its .exe is, saves them
+// to clearskies.ini, then
 // starts the game with the Clear Skies layer turned on for that one process (through the Vulkan loader's environment
 // variables: nothing is installed system-wide, and the game starts normally without the launcher).
 //
 //   ClearSkies.exe                    the window
 //   ClearSkies.exe --play             start straight away with the saved settings
 //   ClearSkies.exe --preset <name>    choose a preset (saved), e.g. --preset filmic --play
-//   ClearSkies.exe --game <path>      choose savagewind.exe (saved)
+//   ClearSkies.exe --game <path>      choose the game's .exe (saved; one whose name has "totk" in it is TOTK)
 //   ClearSkies.exe ... -- <args>      everything after -- goes to the game (e.g. -- --config)
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE
@@ -31,11 +32,22 @@
 
 #define LAYER_NAME L"VK_LAYER_CLEARSKIES_savage_wind"
 #define APP_TITLE L"Clear Skies"
-#define APP_VERSION L"0.2.3"
+#define APP_VERSION L"0.3.0"
+
+// The games: each has its own saved path ([launcher] game, totk_game); [launcher] play says which one Play starts.
+enum { G_SW, G_TOTK, G_COUNT };
+static const struct {
+    const wchar_t *key, *id, *name, *where;
+} k_games[G_COUNT] = {
+    {L"game", L"savagewind", L"Savage Wind", L"Where is savagewind.exe?"},
+    {L"totk_game", L"totk", L"TOTK", L"Where is the TOTK recomp's .exe?"},
+};
 
 static wchar_t g_dir[MAX_PATH];  // the launcher's folder (with the layer DLL, its manifest and clearskies.ini)
 static wchar_t g_ini[MAX_PATH];
-static wchar_t g_game[MAX_PATH];
+static wchar_t g_paths[G_COUNT][MAX_PATH];
+static int g_which;               // the game Play starts
+#define g_game g_paths[g_which]   // (its path)
 static wchar_t g_preset[64] = L"serfrost";
 static wchar_t g_game_args[4096];
 
@@ -43,8 +55,12 @@ static wchar_t g_game_args[4096];
 
 static void load_ini(void) {
     wchar_t v[MAX_PATH];
-    GetPrivateProfileStringW(L"launcher", L"game", L"", v, MAX_PATH, g_ini);
-    if (v[0]) wcscpy(g_game, v);
+    for (int i = 0; i < G_COUNT; i++) {
+        GetPrivateProfileStringW(L"launcher", k_games[i].key, L"", v, MAX_PATH, g_ini);
+        if (v[0]) wcscpy(g_paths[i], v);
+    }
+    GetPrivateProfileStringW(L"launcher", L"play", L"", v, MAX_PATH, g_ini);
+    g_which = !_wcsicmp(v, k_games[G_TOTK].id) ? G_TOTK : G_SW;
     GetPrivateProfileStringW(L"clarity", L"preset", L"serfrost", v, MAX_PATH, g_ini);
     wchar_t *c = wcspbrk(v, L";#");
     if (c) *c = 0;
@@ -54,7 +70,18 @@ static void load_ini(void) {
 
 static void save_ini(void) {
     WritePrivateProfileStringW(L"clarity", L"preset", g_preset, g_ini);
-    WritePrivateProfileStringW(L"launcher", L"game", g_game, g_ini);
+    for (int i = 0; i < G_COUNT; i++)
+        if (i == G_SW || g_paths[i][0]) WritePrivateProfileStringW(L"launcher", k_games[i].key, g_paths[i], g_ini);
+    WritePrivateProfileStringW(L"launcher", L"play", k_games[g_which].id, g_ini);
+}
+
+// Which game a program is, from its file name: TOTK's has "totk" in it; anything else is taken for Savage Wind.
+static int game_of(const wchar_t *path) {
+    const wchar_t *b = wcsrchr(path, L'\\'), *f = wcsrchr(path, L'/');
+    if (f > b) b = f;
+    for (b = b ? b + 1 : path; *b; b++)
+        if (!_wcsnicmp(b, L"totk", 4)) return G_TOTK;
+    return G_SW;
 }
 
 static int file_exists(const wchar_t *p) {
@@ -64,12 +91,12 @@ static int file_exists(const wchar_t *p) {
 
 // savagewind.exe next to the launcher, or one folder up, when none is saved yet
 static void guess_game(void) {
-    if (g_game[0] && file_exists(g_game)) return;
+    if (g_paths[G_SW][0] && file_exists(g_paths[G_SW])) return;
     wchar_t p[MAX_PATH], full[MAX_PATH];
     swprintf(p, MAX_PATH, L"%lssavagewind.exe", g_dir);
-    if (file_exists(p)) { wcscpy(g_game, p); return; }
+    if (file_exists(p)) { wcscpy(g_paths[G_SW], p); return; }
     swprintf(p, MAX_PATH, L"%ls..\\savagewind.exe", g_dir);
-    if (GetFullPathNameW(p, MAX_PATH, full, NULL) && file_exists(full)) wcscpy(g_game, full);
+    if (GetFullPathNameW(p, MAX_PATH, full, NULL) && file_exists(full)) wcscpy(g_paths[G_SW], full);
 }
 
 // ------------------------------------------------------------------ starting the game
@@ -85,7 +112,9 @@ static void prepend_env(const wchar_t *name, const wchar_t *value, const wchar_t
 
 static int start_game(HWND owner) {
     if (!file_exists(g_game)) {
-        MessageBoxW(owner, L"Choose savagewind.exe first (Browse).", APP_TITLE, MB_ICONWARNING);
+        wchar_t msg[160];
+        swprintf(msg, 160, L"%ls Choose it first (Browse).", k_games[g_which].where);
+        MessageBoxW(owner, msg, APP_TITLE, MB_ICONWARNING);
         return 0;
     }
     wchar_t layer[MAX_PATH], manifest[MAX_PATH];
@@ -100,10 +129,13 @@ static int start_game(HWND owner) {
     wcscpy(gamedir, g_game);
     wchar_t *s = wcsrchr(gamedir, L'\\');
     if (s) s[1] = 0;
+    // Clear Skies builds its shader with shaderc: its own copy (in the download since 0.3.0), or the game's
+    wchar_t own[MAX_PATH];
+    swprintf(own, MAX_PATH, L"%lslibshaderc_shared.dll", g_dir);
     swprintf(shaderc, MAX_PATH, L"%lslibshaderc_shared.dll", gamedir);
-    if (!file_exists(shaderc) &&
-        MessageBoxW(owner, L"libshaderc_shared.dll isn't next to savagewind.exe, and Clear Skies uses it to build its "
-                           L"shader. The game will start with its own look.\n\nStart anyway?",
+    if (!file_exists(own) && !file_exists(shaderc) &&
+        MessageBoxW(owner, L"libshaderc_shared.dll is missing from Clear Skies' folder, and Clear Skies uses it to "
+                           L"build its shader. The game will start with its own look.\n\nStart anyway?",
                     APP_TITLE, MB_ICONWARNING | MB_YESNO) != IDYES)
         return 0;
 
@@ -113,7 +145,7 @@ static int start_game(HWND owner) {
     swprintf(game_code, MAX_PATH, L"%lsextracted\\swgame.dll", gamedir);
     swprintf(romfs, MAX_PATH, L"%lsextracted\\romfs", gamedir);
     DWORD ra = GetFileAttributesW(romfs);
-    if (!GetEnvironmentVariableW(L"SAVAGEWIND_DATA_ROOT", NULL, 0) &&
+    if (g_which == G_SW && !GetEnvironmentVariableW(L"SAVAGEWIND_DATA_ROOT", NULL, 0) &&
         (!file_exists(game_code) || ra == INVALID_FILE_ATTRIBUTES || !(ra & FILE_ATTRIBUTE_DIRECTORY)) &&
         MessageBoxW(owner, L"This copy of Savage Wind hasn't finished setting up its game files yet, so it will open "
                            L"its own setup screen first. Clarity applies once the game itself is running.\n\n"
@@ -186,7 +218,7 @@ static int preset_row(const wchar_t *id) {
 #define C_ACCENT_HOT RGB(0x74, 0xc4, 0xf7)
 #define C_ACCENT_TEXT RGB(0x05, 0x16, 0x26)
 
-enum { ID_PRESET = 100, ID_GAME, ID_BROWSE, ID_PLAY, ID_EDIT, ID_LICENSES };
+enum { ID_PRESET = 100, ID_GAME, ID_BROWSE, ID_PLAY, ID_EDIT, ID_LICENSES, ID_G_SW, ID_G_TOTK };
 static HWND g_wnd, g_combo, g_edit, g_hot;
 static HFONT g_f_title, g_f_sub, g_f_body, g_f_small, g_f_label, g_f_button;
 static HBRUSH g_b_bg, g_b_panel;
@@ -294,7 +326,7 @@ static void paint(HWND w, HDC dc) {
         DeleteDC(sky);
     }
     text(dc, APP_TITLE, S(PAD), S(26), S(320), S(48), g_f_title, RGB(255, 255, 255), DT_LEFT | DT_SINGLELINE);
-    text(dc, L"Cemu's Clarity presets for Savage Wind", S(PAD + 2), S(76), S(360), S(24), g_f_sub,
+    text(dc, L"Cemu's Clarity presets for Savage Wind and TOTK", S(PAD + 2), S(76), S(400), S(24), g_f_sub,
          RGB(0xf2, 0xf8, 0xfd), DT_LEFT | DT_SINGLELINE);
     fill(dc, 0, hh, cw, 1, C_BORDER);
 
@@ -307,7 +339,7 @@ static void paint(HWND w, HDC dc) {
     else swprintf(desc, 256, L"Cemu preset %d  \x00B7  clearskies.ini: preset = %ls", k_presets[row - 1].cemu_number, row_id(row, id));
     text(dc, desc, S(PAD), y + S(62), cw - S(2 * PAD), S(20), g_f_small, C_FAINT, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS);
     y += S(98);
-    text(dc, L"SAVAGE WIND", S(PAD), y, S(200), S(18), g_f_label, C_MUTED, DT_LEFT | DT_SINGLELINE);
+    text(dc, L"GAME", S(PAD), y, S(200), S(18), g_f_label, C_MUTED, DT_LEFT | DT_SINGLELINE);
     // the path box's frame
     RECT er = {S(PAD), y + S(24), cw - S(PAD) - S(108), y + S(24) + S(36)};
     round_rect(dc, er, S(8), C_PANEL, C_BORDER);
@@ -315,12 +347,12 @@ static void paint(HWND w, HDC dc) {
     // Footer
     int fy = rc.bottom - S(62);
     fill(dc, 0, fy, cw, 1, C_BORDER);
-    text(dc, L"A mod for Savage Wind. Not made by or affiliated with the Savage Wind team, Cemu or Nintendo.",
+    text(dc, L"A mod for Savage Wind and the TOTK PC recomp. Not made by or affiliated with their teams, Cemu or Nintendo.",
          S(PAD), fy + S(12), cw - S(2 * PAD) - S(140), S(40), g_f_small, C_FAINT, DT_LEFT | DT_WORDBREAK);
 }
 
 static void draw_button(const DRAWITEMSTRUCT *d) {
-    int primary = d->CtlID == ID_PLAY, link = d->CtlID == ID_LICENSES;
+    int primary = d->CtlID == ID_PLAY || (int)d->CtlID == ID_G_SW + g_which, link = d->CtlID == ID_LICENSES;
     int pressed = d->itemState & ODS_SELECTED, hot = d->hwndItem == g_hot;
     HDC dc = d->hDC;
     RECT r = d->rcItem;
@@ -383,14 +415,15 @@ static void show_licenses(HWND w) {
     swprintf(p, MAX_PATH, L"%lsLICENSES.txt", g_dir);
     if (file_exists(p)) { ShellExecuteW(w, L"open", p, NULL, NULL, SW_SHOWNORMAL); return; }
     MessageBoxW(w,
-        L"Clear Skies " APP_VERSION L", a mod for Savage Wind.\n\n"
+        L"Clear Skies " APP_VERSION L", a mod for Savage Wind and the TOTK PC recomp.\n\n"
         L"Clear Skies' code: MIT License.\n"
         L"Clarity shader and presets: from Cemu's graphic packs (cemu-project/cemu_graphic_packs), CC0 1.0. "
         L"Clarity GFX by Jamie and Kiri with Crementif; presets by Serfrost, Bruz, t3nka, CellHunter, The Complaining "
         L"Gamer, Visk, Silentverge, Godot, Hexaae, MaranBr, YeMaoWuXin and Cobalt.\n"
-        L"Savage Wind Recomp (MIT) is not included: Clear Skies works with your own copy.\n\n"
-        L"Not made by or affiliated with the Savage Wind team, the Cemu team or Nintendo. The Legend of Zelda: Breath "
-        L"of the Wild is \x00A9 Nintendo.",
+        L"shaderc (Apache-2.0), with glslang and SPIRV-Tools, is included to build Clarity's shader.\n"
+        L"Savage Wind Recomp (MIT) and the TOTK PC recomp are not included: Clear Skies works with your own copy.\n\n"
+        L"Not made by or affiliated with the Savage Wind team, the TOTK recomp's team, the Cemu team or Nintendo. The "
+        L"Legend of Zelda: Breath of the Wild and Tears of the Kingdom are \x00A9 Nintendo.",
         L"Licenses & credits", MB_ICONINFORMATION);
 }
 
@@ -426,7 +459,9 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 
         y += S(98);
         g_edit = make(L"EDIT", g_game, ES_AUTOHSCROLL | WS_TABSTOP, S(PAD) + S(12), y + S(24) + S(9), cw - S(2 * PAD) - S(108) - S(24), S(20), ID_GAME, g_f_body);
-        SendMessageW(g_edit, EM_SETCUEBANNER, TRUE, (LPARAM)L"Where is savagewind.exe?");
+        SendMessageW(g_edit, EM_SETCUEBANNER, TRUE, (LPARAM)k_games[g_which].where);
+        make(L"BUTTON", L"Savage Wind", BS_OWNERDRAW | WS_TABSTOP, cw - S(PAD) - S(220), y - S(10), S(120), S(28), ID_G_SW, g_f_button);
+        make(L"BUTTON", L"TOTK", BS_OWNERDRAW | WS_TABSTOP, cw - S(PAD) - S(100), y - S(10), S(100), S(28), ID_G_TOTK, g_f_button);
         make(L"BUTTON", L"Browse", BS_OWNERDRAW | WS_TABSTOP, cw - S(PAD) - S(96), y + S(24), S(96), S(36), ID_BROWSE, g_f_button);
 
         y += S(84);
@@ -483,12 +518,22 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(w, &r, FALSE);
             }
             return 0;
+        case ID_G_SW:
+        case ID_G_TOTK:
+            GetWindowTextW(g_edit, g_game, MAX_PATH);  // (keeps what was typed for the game being left)
+            g_which = LOWORD(wp) - ID_G_SW;
+            SetWindowTextW(g_edit, g_game);
+            SendMessageW(g_edit, EM_SETCUEBANNER, TRUE, (LPARAM)k_games[g_which].where);
+            InvalidateRect(GetDlgItem(w, ID_G_SW), NULL, FALSE);
+            InvalidateRect(GetDlgItem(w, ID_G_TOTK), NULL, FALSE);
+            return 0;
         case ID_BROWSE: {
             wchar_t file[MAX_PATH];
             GetWindowTextW(g_edit, file, MAX_PATH);
             OPENFILENAMEW of = {.lStructSize = sizeof of, .hwndOwner = w, .lpstrFile = file, .nMaxFile = MAX_PATH,
-                                .lpstrFilter = L"Savage Wind (savagewind.exe)\0savagewind.exe\0Programs (*.exe)\0*.exe\0",
-                                .lpstrTitle = L"Where is savagewind.exe?",
+                                .lpstrFilter = g_which == G_SW ? L"Savage Wind (savagewind.exe)\0savagewind.exe\0Programs (*.exe)\0*.exe\0"
+                                                               : L"Programs (*.exe)\0*.exe\0",
+                                .lpstrTitle = k_games[g_which].where,
                                 .Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR};
             if (GetOpenFileNameW(&of)) SetWindowTextW(g_edit, file);
             return 0;
@@ -548,6 +593,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
                 MessageBoxW(NULL, msg, APP_TITLE, MB_ICONWARNING);
             } else wcsncpy(g_preset, argv[i], 63);
         } else if (!wcscmp(argv[i], L"--game") && i + 1 < argc) {
+            g_which = game_of(argv[i + 1]);
             GetFullPathNameW(argv[++i], MAX_PATH, g_game, NULL);
         }
     }

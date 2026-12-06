@@ -1,0 +1,315 @@
+{
+ "places": [
+  {
+   "id": "sw_sunset",
+   "game": "Savage Wind",
+   "where": "Great Plateau",
+   "time": "5:00 PM",
+   "weather": "sunny",
+   "weather_text": "Sunny",
+   "settings": "Paper white 250, peak 960, HDR saturation 60"
+  },
+  {
+   "id": "sw_hateno",
+   "game": "Savage Wind",
+   "where": "Hateno Village",
+   "time": "12:00 PM",
+   "weather": "cloudy",
+   "weather_text": "Cloudy, shade",
+   "settings": "Paper white 250, peak 960, HDR saturation 60"
+  },
+  {
+   "id": "totk_hateno",
+   "game": "TOTK",
+   "where": "Hateno Village",
+   "time": "12:55 PM",
+   "weather": "partly",
+   "weather_text": "Partly cloudy",
+   "settings": "Paper white 203, peak 1000 (defaults)"
+  },
+  {
+   "id": "totk_gerudo",
+   "game": "TOTK",
+   "where": "Gerudo Town",
+   "time": "12:55 PM",
+   "weather": "sunny",
+   "weather_text": "Sunny",
+   "settings": "Paper white 203, peak 1000 (defaults)"
+  }
+ ],
+ "looks": [
+  {
+   "id": "own",
+   "name": "Game's own look",
+   "author": ""
+  },
+  {
+   "id": "serfrost",
+   "name": "Serfrost (Recommended)",
+   "author": "Serfrost"
+  },
+  {
+   "id": "serfrost_dim",
+   "name": "Serfrost (Dim Display)",
+   "author": "Serfrost"
+  },
+  {
+   "id": "serfrost_bright",
+   "name": "Serfrost (Bright Display)",
+   "author": "Serfrost"
+  },
+  {
+   "id": "bruz",
+   "name": "Bruz",
+   "author": "Bruz"
+  },
+  {
+   "id": "cellhunter",
+   "name": "CellHunter",
+   "author": "CellHunter"
+  },
+  {
+   "id": "jamie",
+   "name": "Jamie",
+   "author": "Jamie"
+  },
+  {
+   "id": "t3nka",
+   "name": "t3nka Neutral+",
+   "author": "t3nka"
+  },
+  {
+   "id": "complaining_gamer",
+   "name": "The Complaining Gamer",
+   "author": "The Complaining Gamer"
+  },
+  {
+   "id": "viskclarity",
+   "name": "ViskClarity",
+   "author": "Visk"
+  },
+  {
+   "id": "contrasty",
+   "name": "Contrasty",
+   "author": ""
+  },
+  {
+   "id": "filmic",
+   "name": "Filmic",
+   "author": ""
+  },
+  {
+   "id": "sotw_warmer",
+   "name": "Survival of the Wild (Warmer)",
+   "author": "Silentverge"
+  },
+  {
+   "id": "sotw_colder",
+   "name": "Survival of the Wild (Colder)",
+   "author": "Silentverge"
+  },
+  {
+   "id": "godot_mexican",
+   "name": "Godot's Mexican",
+   "author": "Godot"
+  },
+  {
+   "id": "hexaae_clear",
+   "name": "Hexaae's Clear",
+   "author": "Hexaae"
+  },
+  {
+   "id": "maranbr",
+   "name": "MaranBr (Little More Intense)",
+   "author": "MaranBr"
+  },
+  {
+   "id": "yemaowuxin_bright",
+   "name": "YeMaoWuXin (Bright colors)",
+   "author": "YeMaoWuXin"
+  },
+  {
+   "id": "yemaowuxin_vivid",
+   "name": "YeMaoWuXin (Vivid and clear)",
+   "author": "YeMaoWuXin"
+  },
+  {
+   "id": "cobalt",
+   "name": "Cobalt (Saturated & Bright)",
+   "author": "Cobalt"
+  }
+ ],
+ "have": {
+  "sw_sunset": [
+   "off_own",
+   "on_own",
+   "off_serfrost",
+   "on_serfrost",
+   "off_serfrost_dim",
+   "on_serfrost_dim",
+   "off_serfrost_bright",
+   "on_serfrost_bright",
+   "off_bruz",
+   "on_bruz",
+   "off_cellhunter",
+   "on_cellhunter",
+   "off_jamie",
+   "on_jamie",
+   "off_t3nka",
+   "on_t3nka",
+   "off_complaining_gamer",
+   "on_complaining_gamer",
+   "off_viskclarity",
+   "on_viskclarity",
+   "off_contrasty",
+   "on_contrasty",
+   "off_filmic",
+   "on_filmic",
+   "off_sotw_warmer",
+   "on_sotw_warmer",
+   "off_sotw_colder",
+   "on_sotw_colder",
+   "off_godot_mexican",
+   "on_godot_mexican",
+   "off_hexaae_clear",
+   "on_hexaae_clear",
+   "off_maranbr",
+   "on_maranbr",
+   "off_yemaowuxin_bright",
+   "on_yemaowuxin_bright",
+   "off_yemaowuxin_vivid",
+   "on_yemaowuxin_vivid",
+   "off_cobalt",
+   "on_cobalt"
+  ],
+  "sw_hateno": [
+   "off_own",
+   "on_own",
+   "off_serfrost",
+   "on_serfrost",
+   "off_serfrost_dim",
+   "on_serfrost_dim",
+   "off_serfrost_bright",
+   "on_serfrost_bright",
+   "off_bruz",
+   "on_bruz",
+   "off_cellhunter",
+   "on_cellhunter",
+   "off_jamie",
+   "on_jamie",
+   "off_t3nka",
+   "on_t3nka",
+   "off_complaining_gamer",
+   "on_complaining_gamer",
+   "off_viskclarity",
+   "on_viskclarity",
+   "off_contrasty",
+   "on_contrasty",
+   "off_filmic",
+   "on_filmic",
+   "off_sotw_warmer",
+   "on_sotw_warmer",
+   "off_sotw_colder",
+   "on_sotw_colder",
+   "off_godot_mexican",
+   "on_godot_mexican",
+   "off_hexaae_clear",
+   "on_hexaae_clear",
+   "off_maranbr",
+   "on_maranbr",
+   "off_yemaowuxin_bright",
+   "on_yemaowuxin_bright",
+   "off_yemaowuxin_vivid",
+   "on_yemaowuxin_vivid",
+   "off_cobalt",
+   "on_cobalt"
+  ],
+  "totk_hateno": [
+   "off_own",
+   "on_own",
+   "off_serfrost",
+   "on_serfrost",
+   "off_serfrost_dim",
+   "on_serfrost_dim",
+   "off_serfrost_bright",
+   "on_serfrost_bright",
+   "off_bruz",
+   "on_bruz",
+   "off_cellhunter",
+   "on_cellhunter",
+   "off_jamie",
+   "on_jamie",
+   "off_t3nka",
+   "on_t3nka",
+   "off_complaining_gamer",
+   "on_complaining_gamer",
+   "off_viskclarity",
+   "on_viskclarity",
+   "off_contrasty",
+   "on_contrasty",
+   "off_filmic",
+   "on_filmic",
+   "off_sotw_warmer",
+   "on_sotw_warmer",
+   "off_sotw_colder",
+   "on_sotw_colder",
+   "off_godot_mexican",
+   "on_godot_mexican",
+   "off_hexaae_clear",
+   "on_hexaae_clear",
+   "off_maranbr",
+   "on_maranbr",
+   "off_yemaowuxin_bright",
+   "on_yemaowuxin_bright",
+   "off_yemaowuxin_vivid",
+   "on_yemaowuxin_vivid",
+   "off_cobalt",
+   "on_cobalt"
+  ],
+  "totk_gerudo": [
+   "off_own",
+   "on_own",
+   "off_serfrost",
+   "on_serfrost",
+   "off_serfrost_dim",
+   "on_serfrost_dim",
+   "off_serfrost_bright",
+   "on_serfrost_bright",
+   "off_bruz",
+   "on_bruz",
+   "off_cellhunter",
+   "on_cellhunter",
+   "off_jamie",
+   "on_jamie",
+   "off_t3nka",
+   "on_t3nka",
+   "off_complaining_gamer",
+   "on_complaining_gamer",
+   "off_viskclarity",
+   "on_viskclarity",
+   "off_contrasty",
+   "on_contrasty",
+   "off_filmic",
+   "on_filmic",
+   "off_sotw_warmer",
+   "on_sotw_warmer",
+   "off_sotw_colder",
+   "on_sotw_colder",
+   "off_godot_mexican",
+   "on_godot_mexican",
+   "off_hexaae_clear",
+   "on_hexaae_clear",
+   "off_maranbr",
+   "on_maranbr",
+   "off_yemaowuxin_bright",
+   "on_yemaowuxin_bright",
+   "off_yemaowuxin_vivid",
+   "on_yemaowuxin_vivid",
+   "off_cobalt",
+   "on_cobalt"
+  ]
+ },
+ "white": 336,
+ "kde_scale": 1.6551724137931034,
+ "panel": 630
+}

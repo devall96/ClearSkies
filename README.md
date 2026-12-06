@@ -1,20 +1,22 @@
 <p align="center"><img src="docs/art/banner.png" alt="Clear Skies"></p>
 
-**Clear Skies** is a mod for [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), the native PC version of *The Legend of Zelda: Breath of the Wild*. It brings over **Clarity**, the much-loved look from Cemu's Breath of the Wild graphic pack, with **all 20 of its presets**. You get less haze, less blown-out bloom and richer colour, without changing a single file of Savage Wind.
+**Clear Skies** is a mod for [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), the native PC version of *The Legend of Zelda: Breath of the Wild*, and for the **TOTK PC recomp** of *Tears of the Kingdom*. It brings over **Clarity**, the much-loved look from Cemu's Breath of the Wild graphic pack, with **all 20 of its presets**, in SDR and full HDR. You get less haze, less blown-out bloom and richer colour, without changing a single game file.
 
-**[⬇ Download Clear Skies](https://devall96.github.io/ClearSkies/)** · [All releases](https://github.com/devall96/ClearSkies/releases) · [Install it](#how-to-install) · [The presets](#the-presets) · [Help test it](#help-test-it)
+> 🎉 **New in 0.3.0: full HDR, and Tears of the Kingdom!** Clarity now shines in real HDR, and the launcher plays the TOTK PC recomp as well as Savage Wind. **Longshot is coming soon.** See every preset in both games, SDR and HDR, in the **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**.
+
+**[⬇ Download Clear Skies](https://devall96.github.io/ClearSkies/)** · [Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/) · [All releases](https://github.com/devall96/ClearSkies/releases) · [Install it](#how-to-install) · [The presets](#the-presets) · [Help test it](#help-test-it)
 
 > [!CAUTION]
-> **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. Clear Skies doesn't include Savage Wind either. You need your own working copy of Savage Wind, set up with your own game files, dumped from your own Switch. Please don't post game files, dumps, keys or an installed copy here.
+> **No game files are included, and none ever will be**: not in the code, the releases, the issues or the wiki. Clear Skies doesn't include Savage Wind or the TOTK recomp either. You need your own working copy of the game, set up with your own game files, dumped from your own Switch. Please don't post game files, dumps, keys or an installed copy here.
 
 > [!IMPORTANT]
 > **Made with AI.** Every line of code in Clear Skies, every test, the icon, the banner and this page were written or made by Claude, Anthropic's AI, through Claude Code. A human, [devall96](https://github.com/devall96), came up with the idea, directs it and plays every build, but no human reviews the code line by line. [Who did what](#who-did-what) has the details. If you don't want to run code written that way, don't run this. As with anything on the internet, you run it at your own risk.
 
 > [!WARNING]
-> **Early, and tested on one PC.** Clear Skies has run in the game on one Windows PC with an AMD Radeon RX 9070 XT, using Serfrost's preset with HDR off and on (Savage Wind 0.6.0). Every preset is tested automatically on that GPU. The Linux AppImage has been tested on Ubuntu 26.04 LTS and works fine in short testing. NVIDIA, Intel, other Linux distributions and the Steam Deck haven't been tried yet. Clear Skies doesn't touch your saves, but it's still worth keeping a copy of any you care about.
+> **Early, and tested on one PC** with an AMD Radeon RX 9070 XT. Savage Wind has been played on Windows (Serfrost's preset, HDR off and on, Savage Wind 0.6.0) and on Linux. TOTK and HDR have been played on Linux (KDE Plasma 6, Wayland), with every preset captured and measured in both games. **TOTK on Windows is new and hasn't been played yet.** NVIDIA, Intel, other Linux distributions and the Steam Deck haven't been tried yet. Clear Skies doesn't touch your saves, but it's still worth keeping a copy of any you care about.
 
 > [!NOTE]
-> **Not official.** Clear Skies is a fan-made mod. It isn't made by, affiliated with or endorsed by the Savage Wind Recomp team, the Cemu team or Nintendo. Please don't report Clear Skies problems to Savage Wind or Cemu: [open an issue here](https://github.com/devall96/ClearSkies/issues) instead.
+> **Not official.** Clear Skies is a fan-made mod. It isn't made by, affiliated with or endorsed by the Savage Wind Recomp team, the TOTK recomp's team, the Cemu team or Nintendo. Please don't report Clear Skies problems to them: [open an issue here](https://github.com/devall96/ClearSkies/issues) instead.
 
 ## Why this exists
 
@@ -43,8 +45,8 @@ These were taken with Serfrost's preset in a personal, experimental build of Sav
 - **All 65 of Clarity's settings**, with the same names as in Cemu's pack, adjustable on top of any preset: bloom, fake HDR, sharpening, ten tone maps, levels, Technicolor, colour matrix, filmic pass, DPX, curves, lift / gamma / gain and vibrance
 
 **The launcher**
-- A small themed window: choose a look, point it at `savagewind.exe`, press **Play**
-- Remembers your choice, warns you if Savage Wind isn't set up yet, and has command-line options for shortcuts
+- A small themed window: choose a look, choose **Savage Wind** or **TOTK** and point it at the game, press **Play**
+- Remembers your choices (each game's location too), warns you if Savage Wind isn't set up yet, and has command-line options for shortcuts
 
 **How it stays out of the way**
 - **Nothing in Savage Wind's folder is changed.** Clear Skies runs as a Vulkan layer, switched on only for the game it starts. Start `savagewind.exe` directly and you get the original look.
@@ -54,9 +56,9 @@ These were taken with Serfrost's preset in a personal, experimental build of Sav
 
 ## How to install
 
-1. Have a working **[Savage Wind](https://github.com/Revivedx/SavageWindRecomp)** first: set up with your game files, and started at least once. For the smoothest first run, also use **Precompile shaders** in Savage Wind Configuration.
+1. Have a working **[Savage Wind](https://github.com/Revivedx/SavageWindRecomp)** or **TOTK PC recomp** first: set up with your game files, and started at least once. For the smoothest first run, also use **Precompile shaders** in Savage Wind Configuration.
 2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere. Its files must stay together.
-3. Run **ClearSkies.exe**, choose a look, click **Browse** to find your `savagewind.exe`, and press **Play**.
+3. Run **ClearSkies.exe**, choose a look, choose **Savage Wind** or **TOTK**, click **Browse** to find the game's `.exe`, and press **Play**.
 
 From then on, start the game with ClearSkies.exe whenever you want Clarity. To change the look, pick another preset and press Play again: the game needs a restart to switch.
 
@@ -66,8 +68,8 @@ From then on, start the game with ClearSkies.exe whenever you want Clarity. To c
 | --- | --- |
 | `ClearSkies.exe --play` | Start straight away with the saved preset |
 | `ClearSkies.exe --preset filmic --play` | Choose a preset (it's saved) and start |
-| `ClearSkies.exe --game "D:\Savage Wind\savagewind.exe"` | Choose the game |
-| `ClearSkies.exe -- --config` | Anything after `--` goes to Savage Wind |
+| `ClearSkies.exe --game "D:\Savage Wind\savagewind.exe"` | Choose the game (a file name with "totk" in it is taken for TOTK) |
+| `ClearSkies.exe -- --config` | Anything after `--` goes to the game |
 
 **Uninstalling:** delete the `ClearSkies` folder. Nothing else was changed.
 
@@ -75,10 +77,10 @@ From then on, start the game with ClearSkies.exe whenever you want Clarity. To c
 
 Savage Wind runs natively on Linux as an AppImage, and so does Clear Skies: **one file**, `ClearSkies-<version>-x86_64.AppImage`, with the same window as on Windows. It works the same way too: the layer is switched on only for the game it starts, and nothing is installed system-wide.
 
-1. Have a working **Savage Wind AppImage** first (`Savage_Wind-…-x86_64.AppImage`), set up with your game files and started at least once.
+1. Have a working **Savage Wind AppImage** (`Savage_Wind-…-x86_64.AppImage`) or **TOTK PC recomp** first, set up with your game files and started at least once.
 2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** for Linux (`ClearSkies-<version>-x86_64.AppImage`) and put it anywhere.
 3. Allow it to run: right-click it, open **Properties**, and tick **Allow executing file as program** (or run `chmod +x ClearSkies-*-x86_64.AppImage`). Then open it.
-4. Choose a look, click **Browse** to find your Savage Wind AppImage (or drag it onto the window), and press **Play**. If the Savage Wind AppImage isn't allowed to run yet, Clear Skies offers to allow it.
+4. Choose a look, choose **Savage Wind** or **TOTK**, click **Browse** to find your Savage Wind AppImage or TOTK's `totk` program, and press **Play**. If the game isn't allowed to run yet, Clear Skies offers to allow it. On a Wayland desktop, TOTK is started on Wayland, where its HDR works.
 
 From then on, open Clear Skies whenever you want Clarity. Your choices are saved in `~/.config/ClearSkies/clearskies.ini` (an AppImage can't change itself), and the layer's log, `clearskies.log`, is written next to it. **Edit settings** opens that file.
 
@@ -90,17 +92,18 @@ From then on, open Clear Skies whenever you want Clarity. Your choices are saved
 | `./ClearSkies-*.AppImage --preset filmic --play` | Choose a preset (it's saved) and start |
 | `./ClearSkies-*.AppImage --game ~/Games/Savage_Wind-…-x86_64.AppImage --no-play` | Only save the choice |
 | `./ClearSkies-*.AppImage --list` | List the presets |
-| `./ClearSkies-*.AppImage --play -- --config` | Anything after `--` goes to Savage Wind |
+| `./ClearSkies-*.AppImage --game ~/Games/TOTK/totk --play` | Choose TOTK and start |
+| `./ClearSkies-*.AppImage --play -- --config` | Anything after `--` goes to the game |
 
 **Steam and Steam Deck:** add the **Savage Wind** AppImage to Steam as a non-Steam game (native, without Proton), then set its launch options to:
 
 ```
-/home/deck/Applications/ClearSkies-0.2.3-x86_64.AppImage %command%
+/home/deck/Applications/ClearSkies-0.3.0-x86_64.AppImage %command%
 ```
 
 Use the path where you keep Clear Skies. The game then starts with your saved preset. To change it, open Clear Skies in Desktop Mode, pick another look and close the window (or run it with `--preset <name> --no-play`).
 
-The layer uses the shaderc library that the Savage Wind AppImage ships, so nothing else needs to be installed. If that copy can't be found, it falls back to the system's shaderc (`libshaderc1` on Debian and Ubuntu, `libshaderc` on Fedora, `shaderc` on Arch), and `clearskies.log` says which copy it used. The Troubleshooting table below applies on Linux too.
+Clear Skies builds its shader with shaderc. It uses the game's own copy when the game ships one (Savage Wind does), and otherwise the copy that comes with Clear Skies (since 0.3.0), so nothing else needs to be installed. `clearskies.log` says which copy it used. The Troubleshooting table below applies on Linux too.
 
 ## The presets
 
@@ -192,7 +195,7 @@ To report, [open an issue](https://github.com/devall96/ClearSkies/issues) with:
 
 ### Help bring Clear Skies to another game
 
-Clear Skies is getting ready for more recompiled games, starting with the TOTK PC recomp. For each game it has to learn
+Clear Skies supports Savage Wind and the TOTK PC recomp, and Longshot is next. For each game it has to learn
 what that game's tone-mapping shader looks like, and the layer can collect what's needed:
 
 1. In `clearskies.ini`, set `dump = 1` under `[debug]`.

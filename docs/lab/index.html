@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clear Skies Lab</title>
+<meta name="description" content="Every Clarity preset in Savage Wind and TOTK, captured raw in SDR and HDR, with brightness maps and side-by-side compare.">
+<link rel="icon" href="../icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a technical viewer for checking pictures, calm and exact
+   IDEA a colourist's grading suite: the reference monitor in the middle, scopes and readouts beside it
+   PICTURE the captured frame itself, large, with live false-colour and wipe views and a log-brightness scope
+   COLOUR fixed dark neutral surround (pictures are judged on grey), warm orange for HDR/highlights, cool blue for SDR
+   TYPE Inter Tight 700 for titles + Inter for text, tabular figures in readouts
+   LAYOUT laptop: place tabs across the top, monitor left (2/3), scopes right; phone: tabs, monitor, controls, scopes */
+:root{color-scheme:dark;--bg:#101113;--panel:#17191c;--line:#2b2e33;--ink:#ecebe7;--mute:#a4a8ae;--hot:#ff6a3d;--cool:#5fb0ff;--sel:#262a30}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4vw,44px)}
+h2{font-size:22px;margin-bottom:10px}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between;padding-bottom:0}
+.back{display:inline-block;margin-bottom:10px;color:var(--mute);text-decoration:none;font-weight:500}.back:hover{color:var(--ink)}
+.top p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin-top:20px}
+.tab{all:unset;cursor:pointer;display:grid;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tab:hover{border-color:#4a4f57}
+.tab:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.tab[aria-selected=true]{background:var(--sel);border-color:var(--ink)}
+.tab b{font:600 13px Inter;color:var(--mute)}
+.tab span{font:700 18px "Inter Tight",Inter;letter-spacing:-.01em}
+.tab i{font-style:normal;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);white-space:nowrap}
+.tab svg{width:20px;height:20px;flex:none}
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+@media(min-width:1100px){.main{grid-template-columns:minmax(0,2.1fr) minmax(0,1fr)}}
+.mon{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;border:1px solid var(--line);touch-action:none}
+.mon canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.chip{position:absolute;left:10px;bottom:10px;background:rgba(10,10,12,.82);padding:6px 10px;border-radius:8px;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none;white-space:nowrap}
+.tag{position:absolute;top:10px;padding:5px 10px;border-radius:8px;background:rgba(10,10,12,.82);font:600 13px Inter;pointer-events:none;white-space:nowrap;max-width:46%;overflow:hidden;text-overflow:ellipsis}
+.tag.a{left:10px}.tag.b{right:10px}
+.wipe{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);pointer-events:none;box-shadow:0 0 0 1px #000}
+.load{position:absolute;inset:auto 0 0 0;height:3px;background:var(--hot);transform-origin:left;transition:transform .15s}
+.ctl{display:grid;gap:12px;margin-top:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.lab{font-size:13px;color:var(--mute);margin-right:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
+.seg button{all:unset;cursor:pointer;padding:0 14px;min-height:40px;display:flex;align-items:center;font-size:15px;color:var(--mute)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--sel);color:var(--ink);font-weight:600}
+.seg button.sdr[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--cool)}
+.seg button.hdr[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--hot)}
+.look{display:flex;gap:6px;align-items:center;flex:1 1 340px}
+.look select,.bsel select{flex:1;font:16px Inter;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:9px;min-height:44px;padding:0 10px}
+.ib{all:unset;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:18px;flex:none}
+.ib:hover,.seg button:hover{color:var(--ink)}
+.ev{display:flex;align-items:center;gap:10px;flex:1 1 260px}
+.ev input{flex:1;accent-color:var(--hot);height:44px}
+.ev output{font-variant-numeric:tabular-nums;width:5.5em;white-space:nowrap}
+.bsel{display:none;gap:8px;align-items:center;flex:1 1 340px}
+.cmp .bsel{display:flex}
+.side{display:grid;gap:16px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h3{font-size:17px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;color:var(--mute);font-weight:400}
+thead th{color:var(--mute);font-weight:600;font-size:13px}
+.fig{position:relative;height:190px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--mute)}
+.leg span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.leg s{width:12px;height:12px;border-radius:3px;display:inline-block}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px 36px;color:#d5d4d0}
+.notes p,.notes li{font-size:15px}
+.notes ul{padding-left:18px;margin:0}
+.notes h3{font-size:18px;margin:4px 0 8px}
+.small{font-size:13px;color:var(--mute)}
+kbd{font:12px Inter;border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:var(--panel)}
+</style>
+</head>
+<body>
+<header class="band top wrap">
+  <div>
+    <a class="back" href="../">← Clear Skies</a>
+    <h1>Clear Skies Lab</h1>
+    <p>Every Clarity preset in Savage Wind and TOTK, next to the game's own look, captured raw from the game in SDR and HDR with Clear Skies 0.3.0. Cycle through them, compare any two, and see what HDR adds. Brightness is shown as it reaches the screen: KDE at 336-nit white, a 630-nit OLED.</p>
+  </div>
+  <p class="small" id="count"></p>
+</header>
+<nav class="band wrap" style="padding-top:0;padding-bottom:0"><div class="tabs" id="tabs" role="tablist"></div></nav>
+<main class="band wrap main">
+  <section>
+    <div class="mon" id="mon">
+      <canvas id="cv" width="1920" height="1080"></canvas>
+      <div class="tag a" id="tagA"></div><div class="tag b" id="tagB" hidden></div>
+      <div class="wipe" id="wipe" hidden></div>
+      <div class="chip" id="chip">Point at the picture to read its brightness</div>
+      <div class="load" id="load" style="transform:scaleX(0)"></div>
+    </div>
+    <div class="ctl" id="ctl">
+      <div class="row">
+        <div class="look"><span class="lab">Look</span>
+          <button class="ib" id="prev" aria-label="Previous look">‹</button>
+          <select id="lookA" aria-label="Look"></select>
+          <button class="ib" id="next" aria-label="Next look">›</button></div>
+        <div class="seg" role="group" aria-label="Signal"><button class="sdr" id="sigSDR">SDR</button><button class="hdr" id="sigHDR">HDR</button></div>
+      </div>
+      <div class="row">
+        <div class="seg" role="group" aria-label="View" id="views">
+          <button data-v="pic">Picture</button><button data-v="nits">Brightness map</button><button data-v="adds">HDR adds</button><button data-v="cmp">Compare</button></div>
+        <div class="ev" id="evBox"><span class="lab">Exposure</span><input id="ev" type="range" min="-3" max="2" step="0.25" value="0" aria-label="Exposure in stops"><output id="evOut">0 stops</output></div>
+      </div>
+      <div class="row">
+        <div class="bsel"><span class="lab">B</span><select id="lookB" aria-label="Look B"></select>
+          <div class="seg" role="group" aria-label="Signal B"><button class="sdr" id="bSDR">SDR</button><button class="hdr" id="bHDR">HDR</button></div></div>
+      </div>
+      <p class="small" id="hint" style="margin:0"></p>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="card"><h3 id="statT">This frame</h3>
+      <table><thead><tr><th></th><th id="hA">A</th><th id="hB" hidden>B</th></tr></thead><tbody id="stats"></tbody></table>
+    </div>
+    <div class="card"><h3>Brightness histogram</h3>
+      <div class="fig"><canvas id="hist"></canvas></div>
+      <p class="small" style="margin:8px 0 0">Share of the frame at each brightness, log scale. Lines: white 336 nits, panel peak 630.</p>
+    </div>
+    <div class="card" id="legCard"><h3 id="legT">Brightness map</h3><div class="leg" id="leg"></div></div>
+  </aside>
+</main>
+<section class="band wrap notes">
+  <div><h3>How to read it</h3><ul>
+    <li><b>Picture</b> is what an SDR screen can show. HDR parts brighter than white are squeezed into the top fifth. Lower the exposure to see the highlights in full: at about −1 stop, everything up to 630 nits fits.</li>
+    <li><b>Brightness map</b> colours every pixel by its brightness on your screen. Orange and red are above SDR white, which only HDR can show.</li>
+    <li><b>HDR adds</b> compares HDR with SDR for the same look: grey is the same, orange brighter, blue darker (±2 stops). Small shifts come from wind and movement between runs.</li>
+    <li><b>Compare</b> wipes between two looks. Drag across the picture, and read both values under the pointer. Use <kbd>←</kbd> <kbd>→</kbd> to cycle looks, <kbd>S</kbd> and <kbd>H</kbd> for SDR and HDR.</li>
+  </ul></div>
+  <div><h3>How it was made</h3><ul>
+    <li>Every frame is the raw swapchain image, captured with Mesa's Vulkan screenshot layer at 2560×1440 from 5120×2880 rendering (200% scale, ray tracing off). It's stored here at 1920×1080, WebP quality 95, so values are within about 2%.</li>
+    <li>SDR is shown as KDE shows it: gamma 2.2 at 336-nit white. HDR10 is decoded from PQ and BT.2020, scaled by 336/203 as KWin does, and rolled off to the 630-nit peak set in KDE.</li>
+    <li>Savage Wind runs at paper white 250, peak 960 and HDR saturation 60, the player's settings. TOTK runs at its defaults, paper white 203 and peak 1000. Clarity's HDR is the Clear Skies development build (8380351).</li>
+    <li>Each frame is a separate run, so wind, NPCs and effects differ slightly between frames.</li>
+  </ul></div>
+  <div><h3>Presets</h3><p>From Cemu's Clarity graphic pack (CC0 1.0), each by its named creator. Clear Skies brings them to Savage Wind and TOTK. <span id="credits"></span></p></div>
+</section>
+<script>
+{
+const $ = id => document.getElementById(id);
+const st = {place: null, look: "yemaowuxin_vivid", hdr: "on", view: "pic", ev: 0, lookB: "own", hdrB: "on", wipe: .5, hx: -1, hy: -1};
+try { Object.assign(st, JSON.parse(localStorage.getItem("cslab") || "{}")); } catch (e) {}
+let D = null, W = 1920, H = 1080;
+const cache = new Map(), pending = new Map();
+const M1 = .1593017578125, M2 = 78.84375, C1 = .8359375, C2 = 18.8515625, C3 = 18.6875;
+const pq = e => { const p = Math.pow(e, 1 / M2); return 10000 * Math.pow(Math.max(p - C1, 0) / (C2 - C3 * p), 1 / M1); };
+const LPQ = new Float32Array(256), LSD = new Float32Array(256);
+for (let i = 0; i < 256; i++) { LPQ[i] = pq(i / 255); LSD[i] = Math.pow(i / 255, 2.2) * 336; }
+const ENC = new Uint8ClampedArray(4097);
+for (let i = 0; i <= 4096; i++) ENC[i] = Math.round(Math.pow(i / 4096, 1 / 2.2) * 255);
+const BANDS = [[.5,"#000000","<0.5"],[2,"#280046","0.5–2"],[10,"#3c28a0","2–10"],[30,"#006ec8","10–30"],[60,"#00aaa0","30–60"],
+  [120,"#28b428","60–120"],[220,"#aad21e","120–220"],[343,"#f0e628","220–336 white"],[500,"#ffa000","336–500"],[800,"#ff5000","500–630+"],[1e9,"#ffffff","clipped"]];
+const BRGB = BANDS.map(b => [parseInt(b[1].slice(1,3),16), parseInt(b[1].slice(3,5),16), parseInt(b[1].slice(5,7),16)]);
+const ICON = {
+  sunny: '<svg viewBox="0 0 24 24"><g stroke="#ffc833" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g><circle cx="12" cy="12" r="5" fill="#ffd24a"/></svg>',
+  partly: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="4.5" fill="#ffd24a"/><path d="M7 20h11a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 1.6A3.3 3.3 0 0 0 7 20z" fill="#e4e8ef"/></svg>',
+  cloudy: '<svg viewBox="0 0 24 24"><path d="M9 14h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.3 1.4A3 3 0 0 0 9 14z" fill="#9aa1ab"/><path d="M5 21h12a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 1.6A3.3 3.3 0 0 0 5 21z" fill="#e4e8ef"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="#c9ccd1" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/></svg>'};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const save = () => { try { localStorage.setItem("cslab", JSON.stringify({place: st.place, look: st.look, hdr: st.hdr, view: st.view, ev: st.ev, lookB: st.lookB, hdrB: st.hdrB})); } catch (e) {} };
+const lookName = id => (D.looks.find(l => l.id === id) || {name: id}).name;
+const has = (place, hdr, look) => (D.have[place] || []).includes(hdr + "_" + look);
+
+async function frame(place, hdr, look, onProg) {
+  const key = place + "/" + hdr + "_" + look;
+  if (cache.has(key)) return cache.get(key);
+  if (pending.has(key)) return pending.get(key);
+  const job = (async () => {
+    const r = await fetch("f/" + key + ".webp");
+    if (!r.ok) throw new Error("missing " + key);
+    const total = +r.headers.get("Content-Length") || 0, rd = r.body.getReader(), parts = []; let got = 0;
+    for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; onProg && onProg(got, total); }
+    const bmp = await createImageBitmap(new Blob(parts, {type: "image/webp"}), {colorSpaceConversion: "none", premultiplyAlpha: "none"});
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext("2d", {willReadFrequently: true, colorSpace: "srgb"}); x.drawImage(bmp, 0, 0);
+    const px = x.getImageData(0, 0, c.width, c.height).data, n = c.width * c.height;
+    const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), Y = new Float32Array(n);
+    const hd = hdr === "on", k = D.kde_scale, P = D.panel, kn = .75 * P, rr = P - kn;
+    let clip = 0;
+    for (let i = 0, j = 0; i < n; i++, j += 4) {
+      let r, g, b;
+      if (hd) {
+        const a = LPQ[px[j]], e = LPQ[px[j+1]], f = LPQ[px[j+2]];
+        r = Math.max(1.6605*a - .5876*e - .0728*f, 0) * k; g = Math.max(-.1246*a + 1.1329*e - .0083*f, 0) * k; b = Math.max(-.0182*a - .1006*e + 1.1187*f, 0) * k;
+        const m = Math.max(r, g, b);
+        if (m > kn) { const s = (kn + rr * (1 - Math.exp(-(m - kn) / rr))) / m; r *= s; g *= s; b *= s; }
+      } else { r = LSD[px[j]]; g = LSD[px[j+1]]; b = LSD[px[j+2]]; if (px[j] >= 254 || px[j+1] >= 254 || px[j+2] >= 254) clip++; }
+      R[i] = r; G[i] = g; B[i] = b; Y[i] = .2126*r + .7152*g + .0722*b;
+    }
+    const f = {w: c.width, h: c.height, R, G, B, Y, hdr: hd, key};
+    f.stats = stats(f, hd ? null : clip / n);
+    cache.set(key, f); if (cache.size > 8) cache.delete(cache.keys().next().value);
+    return f;
+  })();
+  pending.set(key, job); try { return await job; } finally { pending.delete(key); }
+}
+
+function stats(f, sdrClip) {
+  const n = f.Y.length, s = [], hist = new Float32Array(120); let sum = 0, above = 0, hot = 0, sat = 0, ns = 0;
+  for (let i = 0; i < n; i += 3) {
+    const y = f.Y[i]; s.push(y); sum += y; if (y > 343) above++; if (y >= .97 * D.panel) hot++;
+    const lb = Math.log10(Math.max(y, .1)); hist[Math.min(119, Math.max(0, Math.floor((lb + 1) / 4 * 120)))]++;
+    if (y > 2) { const mx = Math.max(f.R[i], f.G[i], f.B[i]); sat += (mx - Math.min(f.R[i], f.G[i], f.B[i])) / mx; ns++; }
+  }
+  s.sort((a, b) => a - b); const q = p => s[Math.min(s.length - 1, Math.floor(p * s.length))], m = s.length;
+  for (let i = 0; i < 120; i++) hist[i] /= m;
+  return {mean: sum / m, p50: q(.5), p99: q(.99), max: s[m - 1], above: above / m, clip: f.hdr ? hot / m : sdrClip, sat: ns ? sat / ns : 0, hist};
+}
+
+function tone(r, g, b, ev, out, o) {
+  const k = Math.pow(2, ev) / 336, L = D.panel / 336 * Math.pow(2, ev);
+  r *= k; g *= k; b *= k; const m = Math.max(r, g, b);
+  if (m > .8 && L > 1) { const t = (m - .8) / (L - .8), mm = .8 + .2 * (1 - Math.exp(-4 * t)) / (1 - Math.exp(-4)); const s = Math.min(mm, 1) / m; r *= s; g *= s; b *= s; }
+  out[o] = ENC[Math.min(4096, r * 4096 | 0)]; out[o+1] = ENC[Math.min(4096, g * 4096 | 0)]; out[o+2] = ENC[Math.min(4096, b * 4096 | 0)]; out[o+3] = 255;
+}
+function bandOf(y) { let i = 0; while (y >= BANDS[i][0]) i++; return i; }
+
+const cv = $("cv"), cx = cv.getContext("2d");
+let A = null, Bf = null, Sd = null, img = cx.createImageData(W, H);
+function paint() {
+  if (!A) return;
+  const o = img.data, n = W * H, v = st.view, ev = st.ev;
+  if (v === "pic") for (let i = 0; i < n; i++) tone(A.R[i], A.G[i], A.B[i], ev, o, 4 * i);
+  else if (v === "nits") for (let i = 0; i < n; i++) { const c = BRGB[bandOf(A.Y[i])], j = 4 * i; o[j] = c[0]; o[j+1] = c[1]; o[j+2] = c[2]; o[j+3] = 255; }
+  else if (v === "adds") {
+    if (!Sd) { cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H); return; }
+    for (let i = 0; i < n; i++) {
+      const s = Math.log2((A.Y[i] + .5) / (Sd.Y[i] + .5)), a = Math.abs(s) < .15 ? 0 : Math.min(1, (Math.abs(s) - .15) / 1.85), d = s < 0 ? -a : a, j = 4 * i;
+      const g = 112 + 30 * Math.sqrt(Math.min(1, A.Y[i] / 336));
+      o[j] = d > 0 ? g + d * (255 - g) : g + d * (g - 40); o[j+1] = d > 0 ? g + d * (150 - g) : g + d * (g - 90); o[j+2] = d > 0 ? g - d * (g - 20) : g - d * (g - 255); o[j+3] = 255;
+    }
+  } else {
+    const xw = Math.round(st.wipe * W);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, F = x < xw || !Bf ? A : Bf; tone(F.R[i], F.G[i], F.B[i], ev, o, 4 * i); }
+  }
+  cx.putImageData(img, 0, 0);
+  const wp = $("wipe"); wp.hidden = v !== "cmp"; wp.style.left = (st.wipe * 100) + "%";
+}
+
+function fmt(v) { return v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
+function showStats() {
+  const rows = [["Average", s => fmt(s.mean) + " nits"], ["Median", s => fmt(s.p50) + " nits"], ["Brightest 1%", s => fmt(s.p99) + " nits"],
+    ["Peak", s => fmt(s.max) + " nits"], ["Above SDR white", s => (100 * s.above).toFixed(1) + "%"], ["Clipped", s => (100 * s.clip).toFixed(2) + "%"], ["Saturation", s => s.sat.toFixed(2)]];
+  const two = st.view === "cmp" && Bf;
+  $("hB").hidden = !two; $("hA").textContent = two ? "A" : "";
+  $("stats").innerHTML = rows.map(([l, f]) => `<tr><td>${l}</td><td>${A ? f(A.stats) : "–"}</td>${two ? `<td>${f(Bf.stats)}</td>` : ""}</tr>`).join("");
+  drawHist(two);
+}
+function drawHist(two) {
+  const c = $("hist"), r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1; c.width = r.width * dpr; c.height = r.height * dpr;
+  const g = c.getContext("2d"); g.scale(dpr, dpr); const w = r.width, h = r.height - 18; g.clearRect(0, 0, w, r.height);
+  if (!A) return;
+  const sets = [[A.stats.hist, A.hdr ? "#ff6a3d" : "#5fb0ff", true]]; if (two) sets.push([Bf.stats.hist, "#ecebe7", false]);
+  const mx = Math.max(...sets.map(s => Math.max(...s[0]))) || 1, X = lb => (lb + 1) / 4 * w;
+  for (const [hs, col, fill] of sets) {
+    g.beginPath(); g.moveTo(0, h); hs.forEach((v, i) => g.lineTo((i + .5) / 120 * w, h - v / mx * (h - 6))); g.lineTo(w, h);
+    if (fill) { g.fillStyle = col + "55"; g.fill(); } g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+  }
+  g.font = "12px Inter"; g.fillStyle = "#a4a8ae";
+  [[.1, "0.1"], [1, "1"], [10, "10"], [100, "100"], [1000, "1000 nits"]].forEach(([v, t]) => { const x = X(Math.log10(v)); g.fillText(t, Math.min(x, w - g.measureText(t).width), r.height - 3); });
+  [[336, "#ecebe7"], [630, "#ff6a3d"]].forEach(([v, col]) => { const x = X(Math.log10(v)); g.strokeStyle = col; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.setLineDash([]); });
+}
+
+function readout() {
+  const chip = $("chip");
+  if (!A || st.hx < 0) { chip.textContent = "Point at the picture to read its brightness"; return; }
+  const i = st.hy * W + st.hx, one = F => `${fmt(F.Y[i])} nits (R ${fmt(F.R[i])} G ${fmt(F.G[i])} B ${fmt(F.B[i])})`;
+  chip.textContent = st.view === "cmp" && Bf ? `A ${fmt(A.Y[i])}  ·  B ${fmt(Bf.Y[i])} nits` : st.view === "adds" && Sd ? `HDR ${fmt(A.Y[i])}  ·  SDR ${fmt(Sd.Y[i])} nits` : one(A);
+}
+
+function sync() {
+  $("tabs").querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.p === st.place));
+  const opts = (sel, hdr, cur) => { sel.innerHTML = D.looks.map(l => `<option value="${esc(l.id)}"${has(st.place, hdr, l.id) ? "" : " disabled"}>${esc(l.name)}${has(st.place, hdr, l.id) ? "" : " (not captured yet)"}</option>`).join(""); sel.value = cur; };
+  opts($("lookA"), st.hdr, st.look); opts($("lookB"), st.hdrB, st.lookB);
+  $("sigSDR").setAttribute("aria-pressed", st.hdr === "off"); $("sigHDR").setAttribute("aria-pressed", st.hdr === "on");
+  $("bSDR").setAttribute("aria-pressed", st.hdrB === "off"); $("bHDR").setAttribute("aria-pressed", st.hdrB === "on");
+  $("views").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.view));
+  $("ctl").classList.toggle("cmp", st.view === "cmp");
+  $("evBox").style.visibility = st.view === "pic" || st.view === "cmp" ? "visible" : "hidden";
+  $("ev").value = st.ev; $("evOut").textContent = (st.ev > 0 ? "+" : "") + st.ev + (Math.abs(st.ev) === 1 ? " stop" : " stops");
+  const sig = h => h === "on" ? "HDR" : "SDR";
+  $("tagA").textContent = (st.view === "cmp" ? "A · " : "") + sig(st.hdr) + " · " + lookName(st.look);
+  $("tagB").hidden = st.view !== "cmp"; $("tagB").textContent = "B · " + sig(st.hdrB) + " · " + lookName(st.lookB);
+  const p = D.places.find(p => p.id === st.place);
+  $("hint").textContent = `${p.game}, ${p.where}: ${p.settings}.` + (st.view === "adds" ? " Shows this look's HDR against its SDR." : "");
+  $("legCard").hidden = st.view !== "nits" && st.view !== "adds";
+  $("legT").textContent = st.view === "adds" ? "HDR against SDR" : "Brightness map (nits on screen)";
+  $("leg").innerHTML = st.view === "adds" ? '<span><s style="background:#285aff"></s>darker in HDR</span><span><s style="background:#808080"></s>within 0.15 stops</span><span><s style="background:#ff9614"></s>brighter in HDR (full colour at 2 stops)</span>'
+    : BANDS.map(b => `<span><s style="background:${b[1]}"></s>${b[2]}</span>`).join("");
+}
+
+let seq = 0;
+async function update() {
+  save(); sync();
+  if (st.view === "adds") st.hdr = "on";
+  const my = ++seq, bar = $("load");
+  const prog = (g, t) => { bar.style.transform = `scaleX(${t ? g / t : .5})`; };
+  try {
+    const need = [frame(st.place, st.hdr, st.look, prog)];
+    need.push(st.view === "cmp" && has(st.place, st.hdrB, st.lookB) ? frame(st.place, st.hdrB, st.lookB) : null);
+    need.push(st.view === "adds" && has(st.place, "off", st.look) ? frame(st.place, "off", st.look) : null);
+    const [a, b, s] = await Promise.all(need);
+    if (my !== seq) return;
+    A = a; Bf = b; Sd = s; bar.style.transform = "scaleX(0)";
+    sync(); paint(); showStats(); readout();
+  } catch (e) { bar.style.transform = "scaleX(0)"; $("chip").textContent = "This frame isn't captured yet"; }
+}
+
+function cycle(d) {
+  const ok = D.looks.filter(l => has(st.place, st.hdr, l.id)).map(l => l.id); if (!ok.length) return;
+  st.look = ok[(ok.indexOf(st.look) + d + ok.length) % ok.length]; update();
+}
+
+fetch("data.json").then(r => r.json()).then(d => {
+  D = d;
+  if (!D.places.some(p => p.id === st.place)) st.place = D.places[0].id;
+  $("tabs").innerHTML = D.places.map(p => `<button class="tab" role="tab" data-p="${esc(p.id)}"><b>${esc(p.game)}</b><span>${esc(p.where)}</span><i>${ICON.clock}${esc(p.time)} ${ICON[p.weather] || ""}${esc(p.weather_text)}</i></button>`).join("");
+  const n = Object.values(D.have).reduce((a, v) => a + v.length, 0);
+  $("count").textContent = `${n} frames · ${D.looks.length - 1} presets · 4 places`;
+  $("credits").textContent = "Creators: " + [...new Set(D.looks.map(l => l.author).filter(Boolean))].join(", ") + ".";
+  $("tabs").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t) { st.place = t.dataset.p; update(); } });
+  $("lookA").addEventListener("change", e => { st.look = e.target.value; update(); });
+  $("lookB").addEventListener("change", e => { st.lookB = e.target.value; update(); });
+  $("prev").addEventListener("click", () => cycle(-1)); $("next").addEventListener("click", () => cycle(1));
+  $("sigSDR").addEventListener("click", () => { st.hdr = "off"; if (st.view === "adds") st.view = "pic"; update(); });
+  $("sigHDR").addEventListener("click", () => { st.hdr = "on"; update(); });
+  $("bSDR").addEventListener("click", () => { st.hdrB = "off"; update(); }); $("bHDR").addEventListener("click", () => { st.hdrB = "on"; update(); });
+  $("views").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { st.view = b.dataset.v; update(); } });
+  let raf = 0; $("ev").addEventListener("input", e => { st.ev = +e.target.value; sync(); cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { paint(); save(); }); });
+  const mon = $("mon"); let drag = false;
+  const pt = e => { const r = mon.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+  mon.addEventListener("pointerdown", e => { if (st.view === "cmp") { drag = true; mon.setPointerCapture(e.pointerId); st.wipe = pt(e)[0]; paint(); } });
+  mon.addEventListener("pointermove", e => { const [x, y] = pt(e); st.hx = Math.min(W - 1, x * W | 0); st.hy = Math.min(H - 1, y * H | 0); if (drag) { st.wipe = x; cancelAnimationFrame(raf); raf = requestAnimationFrame(paint); } readout(); });
+  mon.addEventListener("pointerup", () => { drag = false; }); mon.addEventListener("pointerleave", () => { if (!drag) { st.hx = -1; readout(); } });
+  addEventListener("keydown", e => { if (e.target.closest("select,input")) return; if (e.key === "ArrowRight") cycle(1); else if (e.key === "ArrowLeft") cycle(-1); else if (e.key === "s" || e.key === "S") $("sigSDR").click(); else if (e.key === "h" || e.key === "H") $("sigHDR").click(); });
+  const ro = new ResizeObserver(() => { if (A) drawHist(st.view === "cmp" && Bf); }); ro.observe($("hist"));
+  update();
+}).catch(() => { $("chip").textContent = "Couldn't load the frame list"; });
+}
+</script>
+</body>
+</html>

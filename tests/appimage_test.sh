@@ -5,6 +5,7 @@
 # 2. the window: drawn to a PNG (build/appimage-test/*.png), and opened on X (xvfb-run, when there is one)
 # 3. Steam's launch options (ClearSkies.AppImage %command%): every preset, through the layer inside the AppImage
 # 4. Play: --play starts a FAKE game (tests/fake_savage_wind.sh, not Savage Wind) with the layer on
+# 5. Play TOTK: the same fake game named totk (not TOTK), with the layer's TOTK profile and Clear Skies' own shaderc
 # Needs a Vulkan driver (Mesa's lavapipe is enough), the system's shaderc and a C compiler for the layer test.
 set -eu
 APP=$(readlink -f "$1")
@@ -60,5 +61,19 @@ echo "== Play (a fake game, not Savage Wind)"
 rm -f "$CONF/clearskies.log"
 "$APP" --play || fail "--play"
 grep -q 'replaces the tone-mapping composite' "$CONF/clearskies.log" || fail "--play: Clarity wasn't swapped in"
+grep -q 'using shaderc next to Clear Skies' "$CONF/clearskies.log" || fail "--play: Clear Skies' own shaderc wasn't used"
+echo ok
+
+echo "== Play TOTK (the fake game again, named totk: not TOTK)"
+cp "$WORK/fake_savage_wind.sh" "$WORK/totk"
+"$APP" --game "$WORK/totk" --no-play | grep -q '(TOTK)' || fail "--game .../totk wasn't taken for TOTK"
+grep -q '^play = totk' "$CONF/clearskies.ini" || fail "play = totk wasn't saved"
+grep -q '^game = .*fake_savage_wind.sh' "$CONF/clearskies.ini" || fail "choosing TOTK lost the Savage Wind path"
+"$APP" --screenshot "$WORK/window-totk.png" || fail "--screenshot with TOTK chosen"
+rm -f "$CONF/clearskies.log"
+CLEARSKIES_GAME=totk "$APP" --play || fail "--play (TOTK)"
+grep -q 'game: TOTK' "$CONF/clearskies.log" || fail "--play (TOTK): the layer didn't use TOTK's profile"
+grep -q 'replaces the tone-mapping composite' "$CONF/clearskies.log" || fail "--play (TOTK): Clarity wasn't swapped in"
+"$APP" --game "$WORK/fake_savage_wind.sh" --no-play | grep -q '(Savage Wind)' || fail "back to Savage Wind"
 echo ok
 echo "all AppImage tests passed"

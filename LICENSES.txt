@@ -1,8 +1,9 @@
 Clear Skies: licenses and credits
 =================================
 
-Clear Skies is a mod for Savage Wind Recomp. It adds the Clarity look from Cemu's Breath of the Wild graphic
-pack. It is a fan project, not made by or affiliated with the Savage Wind Recomp team, the Cemu team or Nintendo.
+Clear Skies is a mod for Savage Wind Recomp and the TOTK PC recomp. It adds the Clarity look from Cemu's Breath of
+the Wild graphic pack. It is a fan project, not made by or affiliated with the Savage Wind Recomp team, the TOTK
+recomp's team, the Cemu team or Nintendo.
 
 
 1. Clear Skies' own code
@@ -54,10 +55,11 @@ text (usr/share/clearskies/fonts, with the license). Not part of the Windows dow
 ---------------
 - Savage Wind Recomp (MIT License, Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors;
   Copyright (c) 2026 Peiikai, LAS Recomp). Clear Skies contains none of its code. It works with your own copy,
-  recognising the shader that Savage Wind builds and using the shaderc library (libshaderc_shared.dll, Apache-2.0)
-  that ships with Savage Wind. Nothing in Savage Wind's folder is changed.
-- No game files, keys or Nintendo code. The Legend of Zelda: Breath of the Wild is (c) Nintendo. Nintendo Switch
-  and The Legend of Zelda are trademarks of Nintendo.
+  recognising the shader that Savage Wind builds. Nothing in Savage Wind's folder is changed.
+- The TOTK PC recomp. Clear Skies contains none of its code and works with your own copy, recognising the shader it
+  builds. Nothing in its folder is changed.
+- No game files, keys or Nintendo code. The Legend of Zelda: Breath of the Wild and Tears of the Kingdom are
+  (c) Nintendo. Nintendo Switch and The Legend of Zelda are trademarks of Nintendo.
 
 6. SDL3 (in the Linux AppImage)
 -------------------------------
@@ -83,3 +85,16 @@ Source:  https://github.com/nothings/stb, stb_truetype.h v1.26 at commit 2a34860
          copied unchanged into third_party/stb/.
 License: public domain (Unlicense) or MIT, at your choice; both texts are at the end of the file. Copyright (c) 2017
          Sean Barrett.
+
+
+8. shaderc, glslang, SPIRV-Tools and SPIRV-Headers (in both downloads, since 0.3.0)
+-----------------------------------------------------------------------------------
+The layer builds Clarity's shader with shaderc. Savage Wind ships its own copy, the TOTK recomp doesn't, so Clear
+Skies carries one: libshaderc_shared.so.1 in the AppImage, libshaderc_shared.dll in the Windows download. Built
+unchanged from shaderc's tagged source (v2024.0, https://github.com/google/shaderc) with the glslang, SPIRV-Tools
+and SPIRV-Headers commits it pins.
+- shaderc: Apache License 2.0, Copyright 2015 The Shaderc Authors.
+- glslang: BSD 3-Clause and other permissive licenses (its LICENSE.txt), Copyright The Khronos Group Inc. and others.
+- SPIRV-Tools: Apache License 2.0, Copyright The Khronos Group Inc. and others.
+- SPIRV-Headers: MIT-style Khronos license, Copyright The Khronos Group Inc.
+Their full license texts are in the licenses folder next to the library.

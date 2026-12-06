@@ -1,6 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-06)
+
+🎉 **Full HDR, and the TOTK PC recomp is supported!** Clarity now shines in real HDR in both games, and Clear Skies
+plays Tears of the Kingdom as well as Savage Wind. **Longshot is coming soon.**
+
+- **TOTK in the launchers.** ClearSkies.exe and the Linux AppImage have a Savage Wind / TOTK switch; each game keeps
+  its own path (`game` and `totk_game` under `[launcher]`), and `play` says which one Play starts. `--game` takes a
+  path whose file name has "totk" in it for TOTK. On Linux the launcher starts TOTK on Wayland when the desktop is
+  Wayland (`SDL_VIDEO_DRIVER=wayland`, unless it's set already), since the port shows HDR only there. The Savage Wind
+  checks (its game files, its shaderc) apply only to Savage Wind.
+- **shaderc is included.** The layer builds Clarity with shaderc. Savage Wind ships a copy, the TOTK recomp doesn't,
+  so both downloads now carry one, built from shaderc v2024.0 (with the glslang and SPIRV-Tools it pins). The game's
+  own copy is still used first when there is one. Licenses are in LICENSES.txt and the licenses folder.
+- **Clear Skies Lab** (https://devall96.github.io/ClearSkies/lab/): every preset in Savage Wind and TOTK next to
+  each game's own look, captured raw in SDR and HDR at four places, with a brightness map, an "HDR adds" view and a
+  wipe between any two.
+- **Windows in GitHub's checks.** Every push builds ClearSkies.exe, the layer and shaderc on Windows, checks that
+  shaderc compiles a shader and the window opens, and makes the zip. A tag v* makes a draft release with both
+  downloads.
 
 - **HDR highlights with a preset on**, in Savage Wind and TOTK. With HDR on, Clarity used to stop at white: in Savage
   Wind the launchers turned its HDR tone-mapping off (`SAVAGEWIND_HDR_TONEMAP=0`), and in TOTK Clarity replaced the

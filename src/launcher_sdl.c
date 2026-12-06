@@ -1,6 +1,8 @@
-// Clear Skies: the launcher for Linux (and the Steam Deck). A mod for Savage Wind that adds Cemu's Clarity presets.
+// Clear Skies: the launcher for Linux (and the Steam Deck). A mod for Savage Wind and the TOTK PC recomp that adds
+// Cemu's Clarity presets.
 //
-// The same window as ClearSkies.exe on Windows: pick the Clarity preset and the Savage Wind AppImage, then Play.
+// The same window as ClearSkies.exe on Windows: pick the Clarity preset, the game (Savage Wind or TOTK) and where it
+// is, then Play.
 // Both are saved to clearskies.ini, and the game is started with the Clear Skies layer turned on for that one process
 // (through the Vulkan loader's environment variables: nothing is installed system-wide, and the game starts normally
 // without the launcher). Drawn with SDL3 (X11 and Wayland) and stb_truetype, in software, one picture per change.
@@ -8,7 +10,8 @@
 //   clearskies                         the window
 //   clearskies --play                  start straight away with the saved settings
 //   clearskies --preset <name>         choose a preset (saved), e.g. --preset filmic --play
-//   clearskies --game <path>           choose the Savage Wind AppImage (saved)
+//   clearskies --game <path>           choose the game: the Savage Wind AppImage, or TOTK's totk (saved; a path
+//                                      whose file name has "totk" in it is TOTK)
 //   clearskies --list                  list the presets
 //   clearskies ... --no-play           only save the choices
 //   clearskies ... -- <args>           everything after -- goes to the game (e.g. -- --config)
@@ -52,22 +55,46 @@
 
 #define LAYER_NAME "VK_LAYER_CLEARSKIES_savage_wind"
 #define APP_TITLE "Clear Skies"
-#define APP_VERSION "0.2.3"
+#define APP_VERSION "0.3.0"
 #ifdef _WIN32
 #define LAYER_FILE "clearskies_layer.dll"
-#define GAME_WORD "savagewind.exe"
 #else
 #define LAYER_FILE "libclearskies_layer.so"
-#define GAME_WORD "the Savage Wind AppImage"
 #endif
 #define PATH_CAP 4096
 
+// The games: each has its own saved path ([launcher] game, totk_game); [launcher] play says which one Play starts.
+enum { G_SW, G_TOTK, G_COUNT };
+static const struct {
+    const char *key, *id, *name, *where, *filter, *ext;
+} k_games[G_COUNT] = {
+#ifdef _WIN32
+    {"game", "savagewind", "Savage Wind", "savagewind.exe", "Savage Wind (savagewind.exe)", "exe"},
+    {"totk_game", "totk", "TOTK", "the TOTK recomp's .exe", "TOTK PC recomp (.exe)", "exe"},
+#else
+    {"game", "savagewind", "Savage Wind", "the Savage Wind AppImage", "Savage Wind AppImage", "AppImage;appimage"},
+    {"totk_game", "totk", "TOTK", "the TOTK recomp's totk program", NULL, NULL},
+#endif
+};
+
 static char g_data[PATH_CAP];  // the layer, its manifest, the default clearskies.ini, fonts, LICENSES.txt (ends in /)
 static char g_ini[PATH_CAP];
-static char g_game[PATH_CAP];
+static char g_paths[G_COUNT][PATH_CAP];
+static int g_which;               // the game Play starts
+#define g_game g_paths[g_which]   // (its path)
 static char g_preset[64] = "serfrost";
 static char **g_game_args;  // after --
 static int g_game_nargs;
+
+// Which game a program is, from its file name: TOTK's has "totk" in it; anything else is taken for Savage Wind.
+static int game_of(const char *path) {
+    const char *b = path;
+    for (const char *c = path; *c; c++)
+        if (*c == '/' || *c == '\\') b = c + 1;
+    for (; *b; b++)
+        if (!SDL_strncasecmp(b, "totk", 4)) return G_TOTK;
+    return G_SW;
+}
 
 static int exists(const char *p) {
     SDL_PathInfo i;
@@ -168,15 +195,21 @@ static int ini_set(const char *sec, const char *key, const char *val) {
 
 static void load_ini(void) {
     char v[PATH_CAP];
-    ini_get("launcher", "game", v, sizeof v);
-    if (v[0]) SDL_strlcpy(g_game, v, sizeof g_game);
+    for (int i = 0; i < G_COUNT; i++) {
+        ini_get("launcher", k_games[i].key, v, sizeof v);
+        if (v[0]) SDL_strlcpy(g_paths[i], v, sizeof g_paths[i]);
+    }
+    ini_get("launcher", "play", v, sizeof v);
+    g_which = !SDL_strcasecmp(v, k_games[G_TOTK].id) ? G_TOTK : G_SW;
     ini_get("clarity", "preset", v, sizeof v);
     if (v[0]) SDL_strlcpy(g_preset, v, sizeof g_preset);
 }
 
 static void save_ini(void) {
     ini_set("clarity", "preset", g_preset);
-    ini_set("launcher", "game", g_game);
+    for (int i = 0; i < G_COUNT; i++)
+        if (i == G_SW || g_paths[i][0]) ini_set("launcher", k_games[i].key, g_paths[i]);
+    ini_set("launcher", "play", k_games[g_which].id);
 }
 
 // ------------------------------------------------------------------ where things are
@@ -314,13 +347,15 @@ static void run(char **argv) {  // never returns when it works
 
 static int start_game(void) {
     if (!exists(g_game)) {
-        tell(SDL_MESSAGEBOX_WARNING, "Choose " GAME_WORD " first (Browse).");
+        char msg[256];
+        SDL_snprintf(msg, sizeof msg, "Choose %s first (Browse).", k_games[g_which].where);
+        tell(SDL_MESSAGEBOX_WARNING, msg);
         return 0;
     }
 #ifndef _WIN32
     if (access(g_game, X_OK) != 0) {
         if (!ask(SDL_MESSAGEBOX_INFORMATION,
-                 "This Savage Wind AppImage isn't allowed to run as a program yet (downloaded files usually aren't).\n\n"
+                 "This game isn't allowed to run as a program yet (downloaded files usually aren't).\n\n"
                  "Allow it now?", "Allow and play", "Cancel"))
             return 0;
         struct stat st;
@@ -331,16 +366,21 @@ static int start_game(void) {
         }
     }
     // Savage Wind opens its own setup screen until the game files are copied (extracted/romfs in its data folder)
-    const char *root = SDL_getenv("SAVAGEWIND_DATA_ROOT"), *xdg = SDL_getenv("XDG_DATA_HOME"), *home = SDL_getenv("HOME");
-    char romfs[PATH_CAP];
-    if (root && root[0]) SDL_snprintf(romfs, sizeof romfs, "%s/extracted/romfs", root);
-    else if (xdg && xdg[0] == '/') SDL_snprintf(romfs, sizeof romfs, "%s/savagewind/extracted/romfs", xdg);
-    else SDL_snprintf(romfs, sizeof romfs, "%s/.local/share/savagewind/extracted/romfs", home ? home : "");
-    if (!dir_exists(romfs) &&
-        !ask(SDL_MESSAGEBOX_INFORMATION,
-             "This Savage Wind hasn't finished setting up its game files yet, so it will open its own setup screen "
-             "first. Clarity applies once the game itself is running.\n\nStart anyway?", "Start", "Cancel"))
-        return 0;
+    if (g_which == G_SW) {
+        const char *root = SDL_getenv("SAVAGEWIND_DATA_ROOT"), *xdg = SDL_getenv("XDG_DATA_HOME"), *home = SDL_getenv("HOME");
+        char romfs[PATH_CAP];
+        if (root && root[0]) SDL_snprintf(romfs, sizeof romfs, "%s/extracted/romfs", root);
+        else if (xdg && xdg[0] == '/') SDL_snprintf(romfs, sizeof romfs, "%s/savagewind/extracted/romfs", xdg);
+        else SDL_snprintf(romfs, sizeof romfs, "%s/.local/share/savagewind/extracted/romfs", home ? home : "");
+        if (!dir_exists(romfs) &&
+            !ask(SDL_MESSAGEBOX_INFORMATION,
+                 "This Savage Wind hasn't finished setting up its game files yet, so it will open its own setup screen "
+                 "first. Clarity applies once the game itself is running.\n\nStart anyway?", "Start", "Cancel"))
+            return 0;
+    }
+    // The TOTK port shows HDR on Linux only through Wayland: on a Wayland desktop, start it there (unless told otherwise)
+    if (g_which == G_TOTK && SDL_getenv("WAYLAND_DISPLAY") && !SDL_getenv("SDL_VIDEO_DRIVER"))
+        SDL_setenv_unsafe("SDL_VIDEO_DRIVER", "wayland", 1);
 #endif
     if (!layer_env()) return 0;
     char dir[PATH_CAP];
@@ -622,13 +662,15 @@ static void text(const char *s, float x, float y, float w, float h, int face, Co
 #define ROW_H 26
 
 typedef struct { float x, y, w, h; } Box;
-enum { H_NONE, H_COMBO, H_PATH, H_BROWSE, H_EDIT, H_PLAY, H_LICENSES, H_LIST };
+enum { H_NONE, H_COMBO, H_PATH, H_BROWSE, H_EDIT, H_PLAY, H_G_SW, H_G_TOTK, H_LICENSES, H_LIST };
 static const Box k_box[] = {
     [H_COMBO] = {PAD, H_HEADER + 44, W_CLIENT - 2 * PAD, 32},
     [H_PATH] = {PAD, H_HEADER + 144, W_CLIENT - 2 * PAD - 108, 36},
     [H_BROWSE] = {W_CLIENT - PAD - 96, H_HEADER + 144, 96, 36},
     [H_EDIT] = {PAD, H_HEADER + 204, 140, 44},
     [H_PLAY] = {W_CLIENT - PAD - 160, H_HEADER + 204, 160, 44},
+    [H_G_SW] = {W_CLIENT - PAD - 220, H_HEADER + 110, 120, 28},
+    [H_G_TOTK] = {W_CLIENT - PAD - 100, H_HEADER + 110, 100, 28},
     [H_LICENSES] = {W_CLIENT - PAD - 140, H_CLIENT - 62 + 10, 140, 24},
 };
 
@@ -689,7 +731,7 @@ static void paint(void) {
     cloud(W_CLIENT - 120, 110, 30, C_CLOUD);
     g_clip_y1 = g_ph;
     text(APP_TITLE, PAD, 26, 320, 48, F_TITLE, C_WHITE, T_LEFT);
-    text("Cemu's Clarity presets for Savage Wind", PAD + 2, 76, 360, 24, F_SUB, RGB(0xf2, 0xf8, 0xfd), T_LEFT);
+    text("Cemu's Clarity presets for Savage Wind and TOTK", PAD + 2, 76, 400, 24, F_SUB, RGB(0xf2, 0xf8, 0xfd), T_LEFT);
     fill(0, H_HEADER, W_CLIENT, 1 / g_k, C_BORDER);
 
     // Look
@@ -707,14 +749,25 @@ static void paint(void) {
     else SDL_snprintf(desc, sizeof desc, "Cemu preset %d  \xC2\xB7  clearskies.ini: preset = %s", k_presets[g_row - 1].cemu_number, row_id(g_row));
     text(desc, PAD, y + 62, W_CLIENT - 2 * PAD, 20, F_SMALL, C_FAINT, T_ELLIPSIS);
 
-    // Savage Wind
+    // The game: which one, and where it is
     y += 98;
-    text("SAVAGE WIND", PAD, y, 200, 18, F_LABEL, C_MUTED, T_LEFT);
+    text("GAME", PAD, y, 200, 18, F_LABEL, C_MUTED, T_LEFT);
+    for (int i = 0; i < G_COUNT; i++) {
+        Box b = k_box[H_G_SW + i];
+        int sel = g_which == i, hot = g_hot == H_G_SW + i && !g_open;
+        float r = 8;
+        framed(b.x, b.y, b.w, b.h, r, sel ? C_ACCENT : hot ? C_HOVER : C_PANEL, sel ? C_ACCENT : hot ? C_ACCENT : C_BORDER);
+        text(k_games[i].name, b.x, b.y, b.w, b.h, F_BUTTON, sel ? C_ACCENT_TEXT : C_TEXT, T_CENTER | T_VCENTER);
+    }
     Box p = k_box[H_PATH];
     int phot = g_hot == H_PATH && !g_open;
     framed(p.x, p.y, p.w, p.h, 8, C_PANEL, phot ? C_ACCENT : C_BORDER);
     if (g_game[0]) text(g_game, p.x + 12, p.y, p.w - 24, p.h, F_BODY, C_TEXT, T_VCENTER | T_ELLIPSIS_START);
-    else text("Where is " GAME_WORD "?", p.x + 12, p.y, p.w - 24, p.h, F_BODY, C_FAINT, T_VCENTER | T_ELLIPSIS);
+    else {
+        char where[256];
+        SDL_snprintf(where, sizeof where, "Where is %s?", k_games[g_which].where);
+        text(where, p.x + 12, p.y, p.w - 24, p.h, F_BODY, C_FAINT, T_VCENTER | T_ELLIPSIS);
+    }
     button(H_BROWSE, "Browse");
     button(H_EDIT, "Edit settings");
     button(H_PLAY, "Play");
@@ -722,7 +775,7 @@ static void paint(void) {
     // Footer
     float fy = H_CLIENT - 62;
     fill(0, fy, W_CLIENT, 1 / g_k, C_BORDER);
-    text("A mod for Savage Wind. Not made by or affiliated with the Savage Wind team, Cemu or Nintendo.", PAD, fy + 12,
+    text("A mod for Savage Wind and the TOTK PC recomp. Not made by or affiliated with their teams, Cemu or Nintendo.", PAD, fy + 12,
          W_CLIENT - 2 * PAD - 140, 40, F_SMALL, C_FAINT, T_WRAP);
     Box l = k_box[H_LICENSES];
     text("Licenses & credits", l.x, l.y, l.w, l.h, F_SMALL, g_hot == H_LICENSES && !g_open ? C_ACCENT_HOT : C_ACCENT,
@@ -787,21 +840,20 @@ static void SDLCALL picked(void *ud, const char *const *files, int filter) {
 }
 
 static void browse(void) {
-    static const SDL_DialogFileFilter filters[] = {
-#ifdef _WIN32
-        {"Savage Wind (savagewind.exe)", "exe"},
-#else
-        {"Savage Wind AppImage", "AppImage;appimage"},
-#endif
-        {"All files", "*"},
-    };
+    SDL_DialogFileFilter filters[2] = {{"All files", "*"}};
+    int nf = 1;
+    if (k_games[g_which].filter) {  // (TOTK's Linux program has no extension to filter on)
+        filters[1] = filters[0];
+        filters[0] = (SDL_DialogFileFilter){k_games[g_which].filter, k_games[g_which].ext};
+        nf = 2;
+    }
     char dir[PATH_CAP] = "";
     if (g_game[0]) {
         SDL_strlcpy(dir, g_game, sizeof dir);
         char *s = strrchr(dir, '/');
         if (s) s[1] = 0;
     }
-    SDL_ShowOpenFileDialog(picked, NULL, g_win, filters, 2, dir[0] ? dir : NULL, false);
+    SDL_ShowOpenFileDialog(picked, NULL, g_win, filters, nf, dir[0] ? dir : NULL, false);
 }
 
 static void set_game(const char *path) {
@@ -815,15 +867,15 @@ static void show_licenses(void) {
     SDL_snprintf(url, sizeof url, "file://%s", p);
     if (exists(p) && SDL_OpenURL(url)) return;
     tell(SDL_MESSAGEBOX_INFORMATION,
-         "Clear Skies " APP_VERSION ", a mod for Savage Wind.\n\n"
+         "Clear Skies " APP_VERSION ", a mod for Savage Wind and the TOTK PC recomp.\n\n"
          "Clear Skies' code: MIT License.\n"
          "Clarity shader and presets: from Cemu's graphic packs (cemu-project/cemu_graphic_packs), CC0 1.0. Clarity "
          "GFX by Jamie and Kiri with Crementif; presets by Serfrost, Bruz, t3nka, CellHunter, The Complaining Gamer, "
          "Visk, Silentverge, Godot, Hexaae, MaranBr, YeMaoWuXin and Cobalt.\n"
          "Linux support by Danny Rashid. SDL3 (zlib), stb_truetype (public domain), Fira Sans (OFL 1.1).\n"
-         "Savage Wind Recomp (MIT) is not included: Clear Skies works with your own copy.\n\n"
-         "Not made by or affiliated with the Savage Wind team, the Cemu team or Nintendo. The Legend of Zelda: Breath "
-         "of the Wild is \xC2\xA9 Nintendo.");
+         "Savage Wind Recomp (MIT) and the TOTK PC recomp are not included: Clear Skies works with your own copy.\n\n"
+         "Not made by or affiliated with the Savage Wind team, the TOTK recomp's team, the Cemu team or Nintendo. The "
+         "Legend of Zelda: Breath of the Wild and Tears of the Kingdom are \xC2\xA9 Nintendo.");
 }
 
 static void edit_settings(void) {
@@ -853,6 +905,8 @@ static void click(int id, int list_row) {
     case H_PATH:
     case H_BROWSE: browse(); break;
     case H_EDIT: edit_settings(); break;
+    case H_G_SW:
+    case H_G_TOTK: g_which = id - H_G_SW; save_ini(); break;
     case H_PLAY: play(); break;
     case H_LICENSES: show_licenses(); break;
     }
@@ -880,11 +934,11 @@ static int save_png(const char *path) {
 }
 
 static void usage(void) {
-    printf("Clear Skies %s, a mod for Savage Wind: Cemu's Clarity presets.\n\n"
+    printf("Clear Skies %s, a mod for Savage Wind and TOTK: Cemu's Clarity presets.\n\n"
            "  clearskies                      the window\n"
            "  clearskies --play               start with the saved settings\n"
            "  clearskies --preset <name>      choose a preset (saved); --list shows them\n"
-           "  clearskies --game <path>        choose the Savage Wind AppImage (saved)\n"
+           "  clearskies --game <path>        choose the game: the Savage Wind AppImage, or TOTK's totk (saved)\n"
            "  clearskies ... --no-play        only save those choices\n"
            "  clearskies ... -- <args>        everything after -- goes to the game\n"
            "  clearskies <command...>         run a command with the layer on (Steam: clearskies %%command%%)\n\n"
@@ -924,6 +978,7 @@ int main(int argc, char **argv) {
                 char real[PATH_MAX];
                 if (realpath(v, real)) v = real;
 #endif
+                g_which = game_of(v);
                 SDL_strlcpy(g_game, v, sizeof g_game);
             }
             save_ini();
@@ -944,7 +999,7 @@ int main(int argc, char **argv) {
     set_row(r0 < 0 ? preset_row("serfrost") : r0);
     if (play_now) {
         save_ini();
-        if (play_now < 0) { printf("preset: %s\ngame: %s\nsettings: %s\n", g_preset, g_game, g_ini); return 0; }
+        if (play_now < 0) { printf("preset: %s\ngame: %s (%s)\nsettings: %s\n", g_preset, g_game, k_games[g_which].name, g_ini); return 0; }
         return start_game() ? 0 : 1;
     }
 
