@@ -20,6 +20,10 @@ plays Tears of the Kingdom as well as Savage Wind. **Longshot is coming soon.**
   shaderc compiles a shader and the window opens, and makes the zip. A tag v* makes a draft release with both
   downloads.
 
+Tested on Linux (KDE Plasma 6, Wayland, AMD Radeon RX 9070 XT, HDR on and off) with Savage Wind and the TOTK PC
+recomp, every preset captured in SDR and HDR. Windows builds are made and smoke-tested by GitHub's checks only: TOTK
+on Windows hasn't been played yet, and Savage Wind on Windows was last played with 0.2.3.
+
 - **HDR highlights with a preset on**, in Savage Wind and TOTK. With HDR on, Clarity used to stop at white: in Savage
   Wind the launchers turned its HDR tone-mapping off (`SAVAGEWIND_HDR_TONEMAP=0`), and in TOTK Clarity replaced the
   port's HDR tone-mapping with the SDR picture. Now Clarity replaces each game's HDR tone-mapping with an HDR version:
