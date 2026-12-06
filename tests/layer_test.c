@@ -17,8 +17,10 @@
 typedef void *HMODULE;
 #define MAX_PATH 4096
 #define GetProcAddress dlsym
-// RTLD_GLOBAL: the game links shaderc, so the layer finds it already loaded; the test does the same
-#define LoadLibraryA(p) dlopen((p), RTLD_NOW | RTLD_GLOBAL)
+// RTLD_GLOBAL: Savage Wind links shaderc, so the layer finds it already loaded; the test does the same. With
+// LAYER_TEST_NO_GAME_SHADERC=1 it plays a game that brings none (TOTK's port): the test keeps its copy to itself
+// (RTLD_LOCAL), and the layer has to find one of its own.
+#define LoadLibraryA(p) dlopen((p), RTLD_NOW | (getenv("LAYER_TEST_NO_GAME_SHADERC") ? RTLD_LOCAL : RTLD_GLOBAL))
 #define SHADERC_FILE "libshaderc_shared.so.1"
 #define VULKAN_FILE "libvulkan.so.1"
 #endif

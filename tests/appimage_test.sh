@@ -61,7 +61,6 @@ echo "== Play (a fake game, not Savage Wind)"
 rm -f "$CONF/clearskies.log"
 "$APP" --play || fail "--play"
 grep -q 'replaces the tone-mapping composite' "$CONF/clearskies.log" || fail "--play: Clarity wasn't swapped in"
-grep -q 'using shaderc next to Clear Skies' "$CONF/clearskies.log" || fail "--play: Clear Skies' own shaderc wasn't used"
 echo ok
 
 echo "== Play TOTK (the fake game again, named totk: not TOTK)"
@@ -71,8 +70,10 @@ grep -q '^play = totk' "$CONF/clearskies.ini" || fail "play = totk wasn't saved"
 grep -q '^game = .*fake_savage_wind.sh' "$CONF/clearskies.ini" || fail "choosing TOTK lost the Savage Wind path"
 "$APP" --screenshot "$WORK/window-totk.png" || fail "--screenshot with TOTK chosen"
 rm -f "$CONF/clearskies.log"
-CLEARSKIES_GAME=totk "$APP" --play || fail "--play (TOTK)"
+# (like TOTK's port, the fake game brings no shaderc: Clear Skies' own must be used)
+CLEARSKIES_GAME=totk LAYER_TEST_NO_GAME_SHADERC=1 "$APP" --play || fail "--play (TOTK)"
 grep -q 'game: TOTK' "$CONF/clearskies.log" || fail "--play (TOTK): the layer didn't use TOTK's profile"
+grep -q 'using shaderc next to Clear Skies' "$CONF/clearskies.log" || fail "--play (TOTK): Clear Skies' own shaderc wasn't used"
 grep -q 'replaces the tone-mapping composite' "$CONF/clearskies.log" || fail "--play (TOTK): Clarity wasn't swapped in"
 "$APP" --game "$WORK/fake_savage_wind.sh" --no-play | grep -q '(Savage Wind)' || fail "back to Savage Wind"
 echo ok
