@@ -1,5 +1,7 @@
 <p align="center"><img src="docs/art/banner.png" alt="Clear Skies"></p>
 
+<p align="center"><a href="https://ko-fi.com/devall96"><img src="https://img.shields.io/badge/Ko--fi-Support%20my%20work-FF5E5B?logo=ko-fi&logoColor=white" alt="Support me on Ko-fi"></a></p>
+
 **Clear Skies** is a mod for [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), the native PC version of *The Legend of Zelda: Breath of the Wild*, and for the **TOTK PC recomp** of *Tears of the Kingdom*. It brings over **Clarity**, the much-loved look from Cemu's Breath of the Wild graphic pack, with **all 20 of its presets**, in SDR and full HDR. You get less haze, less blown-out bloom and richer colour, without changing a single game file.
 
 > 🎉 **New in 0.3.0: full HDR, and Tears of the Kingdom!** Clarity now shines in real HDR, and the launcher plays the TOTK PC recomp as well as Savage Wind. **Playing Longshot?** It has the twenty Clarity looks built in, so you don't need Clear Skies there. See every preset in both games, SDR and HDR, in the **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**.
