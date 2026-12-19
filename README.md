@@ -2,7 +2,7 @@
 
 **Clear Skies** is a mod for [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), the native PC version of *The Legend of Zelda: Breath of the Wild*, and for the **TOTK PC recomp** of *Tears of the Kingdom*. It brings over **Clarity**, the much-loved look from Cemu's Breath of the Wild graphic pack, with **all 20 of its presets**, in SDR and full HDR. You get less haze, less blown-out bloom and richer colour, without changing a single game file.
 
-> 🎉 **New in 0.3.0: full HDR, and Tears of the Kingdom!** Clarity now shines in real HDR, and the launcher plays the TOTK PC recomp as well as Savage Wind. **Longshot is coming soon.** See every preset in both games, SDR and HDR, in the **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**.
+> 🎉 **New in 0.3.0: full HDR, and Tears of the Kingdom!** Clarity now shines in real HDR, and the launcher plays the TOTK PC recomp as well as Savage Wind. **Playing Longshot?** It has the twenty Clarity looks built in, so you don't need Clear Skies there. See every preset in both games, SDR and HDR, in the **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**.
 
 **[⬇ Download Clear Skies](https://devall96.github.io/ClearSkies/)** · [Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/) · [All releases](https://github.com/devall96/ClearSkies/releases) · [Install it](#how-to-install) · [The presets](#the-presets) · [Help test it](#help-test-it)
 
@@ -195,7 +195,7 @@ To report, [open an issue](https://github.com/devall96/ClearSkies/issues) with:
 
 ### Help bring Clear Skies to another game
 
-Clear Skies supports Savage Wind and the TOTK PC recomp, and Longshot is next. For each game it has to learn
+Clear Skies supports Savage Wind and the TOTK PC recomp. (Longshot doesn't need it: it has the Clarity looks built in.) For each game it has to learn
 what that game's tone-mapping shader looks like, and the layer can collect what's needed:
 
 1. In `clearskies.ini`, set `dump = 1` under `[debug]`.
