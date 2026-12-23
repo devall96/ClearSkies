@@ -1,5 +1,6 @@
 #!/bin/sh
-# Clear Skies for Linux: runs build/layer_test once per preset with the layer on, and checks the layer's log.
+# Clear Skies for Linux: runs build/layer_test once per preset with the layer on, and checks the layer's log, then
+# build/render_test, which draws with each preset and checks that SDR stays SDR and HDR stays HDR.
 #   tests/run_tests.sh [folder with libshaderc_shared.so.1]
 # Without a folder the system's shaderc is used (Debian/Ubuntu libshaderc1, Fedora libshaderc, Arch shaderc). To use
 # the one Savage Wind ships: ./Savage_Wind-*.AppImage --appimage-extract, then pass squashfs-root/usr/lib.
@@ -35,6 +36,19 @@ for p in $presets; do
 done
 if [ "$failed" -gt 0 ]; then echo "$failed preset(s) failed"; exit 1; fi
 echo "all $count presets ok"
+
+# Savage Wind draws SDR with its HDR shader too (0.7.2: Bloom not 0 or 100%): the picture must be the SDR one there.
+drawn=0
+for p in $presets; do
+    [ "$p" = off ] && continue
+    printf '[clarity]\r\npreset = %s\r\n' "$p" >"$CLEARSKIES_INI"
+    rm -f "$WORK/clearskies.log"
+    if out=$(CLEARSKIES_GAME=savage_wind "$ROOT/build/render_test" "$@" 2>&1); then code=0; else code=$?; fi
+    if [ "$code" = 77 ]; then echo "SDR and HDR pictures  $out"; break; fi
+    if [ "$code" = 0 ] && grep -q "Clarity draws its SDR picture" "$WORK/clearskies.log"; then drawn=$((drawn + 1))
+    else failed=$((failed + 1)); printf '%-20s FAIL (SDR and HDR pictures)\n%s\n' "$p" "$out"; fi
+done
+[ "$drawn" = 0 ] || echo "SDR and HDR pictures ok with $drawn presets"
 
 # Game profiles: TOTK's profile replaces only TOTK's composite, with Clarity built for its bindings.
 check() {  # name, then a shell test on $log; prints ok or FAIL with the log

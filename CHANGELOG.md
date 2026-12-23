@@ -14,8 +14,16 @@
   Clear Skies yet, and is replaced as soon as it does, so an older run's log can't be mistaken for this one's (Windows
   and Linux). On Windows, after Play in the window, Clear Skies also shows a message when the game has closed without
   ever loading it. Nothing comes up while the game runs.
-- Checked against Savage Wind 0.7.2 (0.7.2-beta.1) by reading its source: its tone-mapping shaders, how it opens Vulkan
-  and how it restarts itself still fit Clear Skies, so nothing had to change for it.
+- **Savage Wind 0.7.2 without HDR: the presets were too bright with Video > Bloom at anything but 0 or 100%.** Savage
+  Wind now draws its SDR picture with its HDR tone-mapping shader there, and Clear Skies put Clarity's HDR version in
+  its place, so highlights came out too bright and clipped. The same happened with its tone mapper off (0.7.1 too), and
+  in HDR with frame generation, where Savage Wind shows its SDR picture. Clear Skies now goes by what Savage Wind
+  draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Windows and Linux. (The Bloom
+  strength itself has no effect while a preset is on: Clarity uses its own. Bloom at 0 still turns it off.)
+- Otherwise Savage Wind 0.7.2 (0.7.2-beta.1) needed no change, from reading its source: its tone-mapping shaders, how it
+  opens Vulkan and how it restarts itself still fit Clear Skies.
+- `tests/render_test.c` draws with every preset on a software GPU and compares the pictures: SDR with either of Savage
+  Wind's shaders, HDR, and HDR with frame generation (part of `tests/run_tests.sh`).
 - `tests/launcher_test.c` tests ClearSkies.exe with a fake game, also in GitHub's Windows check.
 
 ## 0.3.0 (2026-12-06)

@@ -47,6 +47,7 @@ static const char k_hdr_out[] =
     "}\n"
     "vec4 clarity_out(vec3 c, vec2 p) {\n"
     "  vec4 hp = hdr_params();\n"
+    "  if (hdr_sdr()) return vec4(c, hp.w);  // (the game's HDR shader, but an SDR picture)\n"
     "  float game = hp.x > 0.0 ? hp.x : 1.0, peak = hp.y > 1.0 ? hp.y : 1.0, pivot = hp.z > 0.0 ? hp.z : 0.18;\n"
     "  vec3 x = max(hdr_tex(t0, p).xyz + texture(t1, p).xyz * scene_gain, vec3(0.0));\n"
     "  float lum = max(dot(x, vec3(0.2989, 0.5866, 0.1144)), 0.0);\n"
@@ -77,9 +78,12 @@ static const char k_hdr_out[] =
 // tone map (it encodes as sRGB and decodes with 2.2, as most SDR screens and KDE's HDR mode show SDR). Savage Wind does
 // its HDR gamma option when presenting (its tone map only uses it for the peak), so not here.
 // Savage Wind: push constants (p[0]: game white, peak, pivot, hue); it writes alpha 1. (No % in these strings but %d.)
+// hdr_sdr(): Savage Wind also draws SDR with this shader (0.7.1: its tone mapper off; 0.7.2: also Bloom at anything but
+// 0 or 100%). The layer then sets p[4].z, which the game leaves at 0 (clearskies_layer.c, layer_CmdPushConstants).
 static const char k_hdr_savage_wind[] =
     "layout(push_constant) uniform VkHdrParams { vec4 p[5]; } sw_hdr;\n"
     "vec4 hdr_params() { return vec4(sw_hdr.p[0].xyz, 1.0); }\n"
+    "bool hdr_sdr() { return sw_hdr.p[4].z > 0.5; }\n"
     "float hdr_gamma() { return 0.0; }\n";
 // TOTK's port: its support buffer's hdr (game white / HUD white, peak / game white, hue), at the byte its own HDR shader
 // reads it (1440 in its first HDR version, 1472 now; pad[] is sized from that shader); pivot 0.18. (A format string:
@@ -87,6 +91,7 @@ static const char k_hdr_savage_wind[] =
 static const char k_hdr_totk[] =
     "layout(set = 1, binding = 0, std140) uniform SupportBuffer { vec4 pad[%d]; vec4 hdr; } support_buffer;\n"
     "vec4 hdr_params() { return vec4(support_buffer.hdr.xy, 0.18, 0.0); }\n"
+    "bool hdr_sdr() { return false; }\n"
     "float hdr_gamma() { return 2.2; }\n";
 
 // Cemu's main(), with Savage Wind's names. Clamped to [0, 1], then written by clarity_out() (k_sdr_out or k_hdr_out).

@@ -73,7 +73,34 @@ typedef struct VkGraphicsPipelineCreateInfo {
     int32_t basePipelineIndex;
 } VkGraphicsPipelineCreateInfo;
 
+typedef struct VkSwapchainCreateInfoKHR {
+    VkStructureType sType;
+    const void *pNext;
+    VkFlags flags;
+    uint64_t surface;
+    uint32_t minImageCount;
+    int32_t imageFormat, imageColorSpace;
+    uint32_t imageExtent[2], imageArrayLayers;
+    VkFlags imageUsage;
+    int32_t imageSharingMode;
+    uint32_t queueFamilyIndexCount;
+    const uint32_t *pQueueFamilyIndices;
+    VkFlags preTransform, compositeAlpha;
+    int32_t presentMode;
+    uint32_t clipped;
+    uint64_t oldSwapchain;
+} VkSwapchainCreateInfoKHR;
+#define VK_COLOR_SPACE_SRGB_NONLINEAR_KHR 0
+#define VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT 1000104002
+#define VK_COLOR_SPACE_HDR10_ST2084_EXT 1000104008
+#define VK_COLOR_SPACE_HDR10_HLG_EXT 1000104010
+
+typedef struct VkCommandBuffer_T *VkCommandBuffer;
+
 typedef void (VKAPI_PTR *PFN_vkVoidFunction)(void);
+typedef VkResult (VKAPI_PTR *PFN_vkCreateSwapchainKHR)(VkDevice, const VkSwapchainCreateInfoKHR *,
+                                                       const VkAllocationCallbacks *, uint64_t *);
+typedef void (VKAPI_PTR *PFN_vkCmdPushConstants)(VkCommandBuffer, uint64_t, VkFlags, uint32_t, uint32_t, const void *);
 typedef VkResult (VKAPI_PTR *PFN_vkCreateGraphicsPipelines)(VkDevice, VkPipelineCache, uint32_t,
                                                              const VkGraphicsPipelineCreateInfo *,
                                                              const VkAllocationCallbacks *, VkPipeline *);

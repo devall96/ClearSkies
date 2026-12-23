@@ -748,6 +748,8 @@ typedef struct {
     PFN_vkCreateShaderModule create_shader;
     PFN_vkCreateGraphicsPipelines create_pipes;
     PFN_vkDestroyDevice destroy;
+    PFN_vkCreateSwapchainKHR create_swapchain;  // (NULL: not enabled on this device)
+    PFN_vkCmdPushConstants push_constants;
 } DevEntry;
 
 #define MAX_ENTRIES 16
@@ -862,7 +864,9 @@ static VkResult VKAPI_CALL layer_CreateDevice(VkPhysicalDevice phys, const VkDev
 
     DevEntry d = {key_of(*out), next_gdpa, (PFN_vkCreateShaderModule)(void *)next_gdpa(*out, "vkCreateShaderModule"),
                   (PFN_vkCreateGraphicsPipelines)(void *)next_gdpa(*out, "vkCreateGraphicsPipelines"),
-                  (PFN_vkDestroyDevice)(void *)next_gdpa(*out, "vkDestroyDevice")};
+                  (PFN_vkDestroyDevice)(void *)next_gdpa(*out, "vkDestroyDevice"),
+                  (PFN_vkCreateSwapchainKHR)(void *)next_gdpa(*out, "vkCreateSwapchainKHR"),
+                  (PFN_vkCmdPushConstants)(void *)next_gdpa(*out, "vkCmdPushConstants")};
     lock_excl(&g_map_lock);
     DevEntry *e = dev_find(NULL);
     if (e) *e = d;
@@ -977,6 +981,87 @@ static VkResult VKAPI_CALL layer_CreateGraphicsPipelines(VkDevice dev, VkPipelin
     return r;
 }
 
+// ------------------------------------------------------------------ Savage Wind: is its HDR shader drawing SDR?
+//
+// Savage Wind draws SDR with its HDR tone-mapping shader too: with its tone mapper off (0.7.1), and with Video > Bloom at
+// anything but 0 or 100% (0.7.2). Clarity in its place must then draw as it does in the game's own composite. Which one
+// it is can change while the game runs, without a new shader, so it is decided at each draw: the settings the game
+// pushes for that shader say it (hdr.c, vk_hdr_params), except that "Vanilla" in HDR and any SDR push look the same,
+// and then what the game shows decides: the swapchain's colour space, and in HDR10 which of its two ways of presenting
+// it last used (with frame generation it shows its 8-bit SDR picture in HDR10).
+
+enum { SHOWS_UNKNOWN, SHOWS_SDR, SHOWS_HDR, SHOWS_SDR_IN_HDR10 };
+static int g_shows;
+
+#define SW_HDR_FLOATS 20  // (VkHdrParams)
+
+static int pushes_sdr(const float *v) {
+    if (v[8] == -1.0f) return v[17] == 0.0f;  // tone mapper off: v[17] says whether highlights are kept (HDR)
+    if (v[8] != 0.0f) return 0;               // RenoDX PsychoV: only in HDR
+    int shows = __atomic_load_n(&g_shows, __ATOMIC_RELAXED);
+    if (shows == SHOWS_SDR) return 1;
+    // HDR10: an SDR push always has game white 1 and a bloom strength other than 1
+    return shows == SHOWS_SDR_IN_HDR10 && v[0] == 1.0f && v[6] != 1.0f;
+}
+
+static VkResult VKAPI_CALL layer_CreateSwapchainKHR(VkDevice dev, const VkSwapchainCreateInfoKHR *ci,
+                                                    const VkAllocationCallbacks *a, uint64_t *out) {
+    lock_shared(&g_map_lock);
+    DevEntry *e = dev_find(key_of(dev));
+    PFN_vkCreateSwapchainKHR next = e ? e->create_swapchain : NULL;
+    unlock_shared(&g_map_lock);
+    if (!next) return VK_ERROR_INITIALIZATION_FAILED;
+    VkResult r = next(dev, ci, a, out);
+    if (r != VK_SUCCESS || !ci) return r;
+    int cs = ci->imageColorSpace;
+    int hdr = cs == VK_COLOR_SPACE_HDR10_ST2084_EXT || cs == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT ||
+              cs == VK_COLOR_SPACE_HDR10_HLG_EXT;
+    int was = __atomic_load_n(&g_shows, __ATOMIC_RELAXED), now = !hdr ? SHOWS_SDR : was > SHOWS_SDR ? was : SHOWS_HDR;
+    __atomic_store_n(&g_shows, now, __ATOMIC_RELAXED);
+    if ((was > SHOWS_SDR) != hdr || !was) LOG("the game's output: %s\n", hdr ? "HDR" : "SDR");
+    return r;
+}
+
+// Called for every push of the game, many each frame: no lock (a device's entry is there before its first command
+// buffer, and stays until the device is destroyed).
+static void VKAPI_CALL layer_CmdPushConstants(VkCommandBuffer cb, uint64_t layout, VkFlags stages, uint32_t off,
+                                              uint32_t size, const void *data) {
+    DevEntry *e = dev_find(key_of(cb));
+    if (!e || !e->push_constants) return;
+    const float *v = data;
+    if (stages == VK_SHADER_STAGE_FRAGMENT_BIT && !off && v) {
+        if (size == SW_HDR_FLOATS * sizeof *v) {
+            // (only Savage Wind's tone-mapping pushes 80 bytes to a fragment shader; its last two are unused and 0)
+            if (v[18] == 0.0f && v[19] == 0.0f && pushes_sdr(v)) {
+                float mine[SW_HDR_FLOATS];
+                memcpy(mine, v, sizeof mine);
+                mine[18] = 1.0f;  // (clarity_shader.h, hdr_sdr())
+                static int told;
+                if (!__atomic_exchange_n(&told, 1, __ATOMIC_RELAXED))
+                    LOG("Savage Wind draws SDR with its HDR tone-mapping: Clarity draws its SDR picture there\n");
+                e->push_constants(cb, layout, stages, off, size, mine);
+                return;
+            }
+        } else if (__atomic_load_n(&g_shows, __ATOMIC_RELAXED) > SHOWS_SDR) {
+            // device.c, HDR10 only: hdr_game_write pushes peak, game white, HUD white, peak (in nits) for the float
+            // picture; hdr_write pushes its white and a 0 or 1 for the 8-bit one.
+            if (size == 16 && v[0] >= 80.0f && v[1] >= 80.0f && v[2] >= 80.0f && v[3] == v[0])
+                __atomic_store_n(&g_shows, SHOWS_HDR, __ATOMIC_RELAXED);
+            else if (size == 8 && v[0] >= 80.0f && (v[1] == 0.0f || v[1] == 1.0f))
+                __atomic_store_n(&g_shows, SHOWS_SDR_IN_HDR10, __ATOMIC_RELAXED);
+        }
+    }
+    e->push_constants(cb, layout, stages, off, size, data);
+}
+
+// These two only where they are needed (Savage Wind with a preset), and only when the next layer or driver has them.
+static PFN_vkVoidFunction sdr_function(const char *name, PFN_vkVoidFunction next) {
+    if (!next || g_preset < 0 || g_game != &k_games[0]) return next;
+    if (!strcmp(name, "vkCreateSwapchainKHR")) return (PFN_vkVoidFunction)layer_CreateSwapchainKHR;
+    if (!strcmp(name, "vkCmdPushConstants")) return (PFN_vkVoidFunction)layer_CmdPushConstants;
+    return next;
+}
+
 // ------------------------------------------------------------------ entry points
 //
 // The loader calls the exported functions; the layer hands out its own static copies, so that on Linux a call never
@@ -993,7 +1078,7 @@ static PFN_vkVoidFunction VKAPI_CALL layer_GetDeviceProcAddr(VkDevice dev, const
     DevEntry *e = dev ? dev_find(key_of(dev)) : NULL;
     PFN_vkGetDeviceProcAddr next = e ? e->gdpa : NULL;
     unlock_shared(&g_map_lock);
-    return next ? next(dev, name) : NULL;
+    return next ? sdr_function(name, next(dev, name)) : NULL;
 }
 
 static PFN_vkVoidFunction VKAPI_CALL layer_GetInstanceProcAddr(VkInstance inst, const char *name) {
@@ -1005,7 +1090,7 @@ static PFN_vkVoidFunction VKAPI_CALL layer_GetInstanceProcAddr(VkInstance inst, 
     InstEntry *e = inst_find(key_of(inst));
     PFN_vkGetInstanceProcAddr next = e ? e->gipa : NULL;
     unlock_shared(&g_map_lock);
-    return next ? next(inst, name) : NULL;
+    return next ? sdr_function(name, next(inst, name)) : NULL;
 }
 
 static PFN_vkVoidFunction own_function(const char *name) {
