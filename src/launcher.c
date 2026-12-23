@@ -51,7 +51,8 @@ static const struct {
 };
 
 static wchar_t g_dir[MAX_PATH];  // the launcher's folder (with the layer DLL, its manifest and its settings)
-static wchar_t g_ini[MAX_PATH];
+static wchar_t g_ini[MAX_PATH];      // the settings in use: g_own_ini, or a copy when that can't be saved (save_ini)
+static wchar_t g_own_ini[MAX_PATH];  // clearskies.ini in g_dir
 static wchar_t g_paths[G_COUNT][MAX_PATH];
 static int g_which;               // the game Play starts
 #define g_game g_paths[g_which]   // (its path)
@@ -124,8 +125,11 @@ static void load_ini(void) {
 
 static int write_ini(void) {  // 0: they aren't in the file afterwards (it, or its folder, can't be written)
     WritePrivateProfileStringW(L"clarity", L"preset", g_preset, g_ini);
-    for (int i = 0; i < G_COUNT; i++)
-        if (i == G_SW || g_paths[i][0]) save_path(k_games[i].key, g_paths[i]);
+    for (int i = 0; i < G_COUNT; i++) {
+        wchar_t saved[MAX_PATH] = L"";
+        load_path(k_games[i].key, saved);
+        if (i == G_SW || g_paths[i][0] || saved[0]) save_path(k_games[i].key, g_paths[i]);  // (an emptied one too)
+    }
     WritePrivateProfileStringW(L"launcher", L"play", k_games[g_which].id, g_ini);
 
     wchar_t preset[64] = L"", play[64];
@@ -142,29 +146,37 @@ static int write_ini(void) {  // 0: they aren't in the file afterwards (it, or i
 
 // Saves the choices. Where that isn't possible (Program Files, a read-only clearskies.ini), a copy of the settings in the
 // temp folder has them for as long as this Clear Skies is open, so that the game still starts with the look that was
-// chosen, and a message says so once. quiet (--play) shows none: start_log puts it in the log.
+// chosen, and a message says so once. quiet (--play) shows none: the log says it (start_log, and then the layer).
 static int g_unsaved;
 
 static void save_ini(HWND owner, int quiet) {
-    if (write_ini() || g_unsaved) return;
-    g_unsaved = 1;
-    wchar_t old[MAX_PATH], temp[MAX_PATH], def[MAX_PATH];
-    wcscpy(old, g_ini);
-    DWORD n = GetTempPathW(MAX_PATH, temp);
-    int kept = 0;
-    if (n && n < MAX_PATH - 32) {
-        wcscat(temp, L"ClearSkies");
-        CreateDirectoryW(temp, NULL);
-        wcscat(temp, L"\\clearskies.ini");
-        swprintf(def, MAX_PATH, L"%lsclearskies-default.ini", g_dir);
-        SetFileAttributesW(temp, FILE_ATTRIBUTE_NORMAL);
-        if (!CopyFileW(old, temp, FALSE) && !CopyFileW(def, temp, FALSE)) DeleteFileW(temp);  // (not an older run's)
-        SetFileAttributesW(temp, FILE_ATTRIBUTE_NORMAL);
+    static int told;
+    wchar_t temp[MAX_PATH], def[MAX_PATH];
+    int kept = 0, had_copy = _wcsicmp(g_ini, g_own_ini) != 0;
+    wcscpy(temp, g_ini);
+    wcscpy(g_ini, g_own_ini);  // (each time: the file may only have been in use for a moment)
+    g_unsaved = !write_ini();
+    if (!g_unsaved) return;
+    if (!had_copy) {
+        DWORD n = GetTempPathW(MAX_PATH, temp);
+        if (n && n < MAX_PATH - 32) {
+            wcscat(temp, L"ClearSkies");
+            CreateDirectoryW(temp, NULL);
+            wcscat(temp, L"\\clearskies.ini");
+            swprintf(def, MAX_PATH, L"%lsclearskies-default.ini", g_dir);
+            SetFileAttributesW(temp, FILE_ATTRIBUTE_NORMAL);
+            if (!CopyFileW(g_own_ini, temp, FALSE) && !CopyFileW(def, temp, FALSE)) DeleteFileW(temp);  // (not an older run's)
+            SetFileAttributesW(temp, FILE_ATTRIBUTE_NORMAL);
+            had_copy = 1;
+        }
+    }
+    if (had_copy) {
         wcscpy(g_ini, temp);
         kept = write_ini();
-        if (!kept) wcscpy(g_ini, old);
+        if (!kept) wcscpy(g_ini, g_own_ini);
     }
-    if (quiet) return;
+    if (quiet || told) return;
+    told = 1;
     wchar_t msg[1024];
     swprintf(msg, 1024, L"Clear Skies can't save your choices in its folder:\n%ls\n\n%ls\n\nTo keep them, close Clear Skies "
                         L"and move its whole folder to a place where you can save files, like Documents (Program Files "
@@ -441,6 +453,7 @@ static int start_game(HWND owner, int watch) {
     swprintf(event, 64, L"Local\\ClearSkiesLoaded-%lu", GetCurrentProcessId());
     if (watch && !g_elevated && !g_loaded) g_loaded = CreateEventW(NULL, TRUE, FALSE, event);
     SetEnvironmentVariableW(L"CLEARSKIES_LOADED_EVENT", g_loaded ? event : NULL);
+    SetEnvironmentVariableW(L"CLEARSKIES_UNSAVED", g_unsaved ? L"1" : NULL);  // (the layer says it in its log)
     start_log();
 
     static wchar_t cmd[32768];
@@ -689,8 +702,18 @@ static HWND make(const wchar_t *cls, const wchar_t *t, DWORD style, int x, int y
     return c;
 }
 
+// The path in the box, without the quotes that "Copy as path" puts around it and without spaces around it
+static void read_box(wchar_t *path) {  // (path: MAX_PATH)
+    GetWindowTextW(g_edit, path, MAX_PATH);
+    size_t from = 0, n = wcslen(path);
+    while (from < n && wcschr(L" \t\"", path[from])) from++;
+    while (n > from && wcschr(L" \t\"", path[n - 1])) n--;
+    memmove(path, path + from, (n - from) * sizeof *path);
+    path[n - from] = 0;
+}
+
 static void read_controls(void) {
-    GetWindowTextW(g_edit, g_game, MAX_PATH);
+    read_box(g_game);
     int row = (int)SendMessageW(g_combo, CB_GETCURSEL, 0, 0);
     wchar_t id[64];
     wcsncpy(g_preset, row_id(row, id), 63);
@@ -806,7 +829,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case ID_G_SW:
         case ID_G_TOTK:
-            GetWindowTextW(g_edit, g_game, MAX_PATH);  // (keeps what was typed for the game being left)
+            read_box(g_game);  // (keeps what was typed for the game being left)
             g_which = LOWORD(wp) - ID_G_SW;
             SetWindowTextW(g_edit, g_game);
             SendMessageW(g_edit, EM_SETCUEBANNER, TRUE, (LPARAM)k_games[g_which].where);
@@ -815,7 +838,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case ID_BROWSE: {
             wchar_t file[MAX_PATH];
-            GetWindowTextW(g_edit, file, MAX_PATH);
+            read_box(file);
             OPENFILENAMEW of = {.lStructSize = sizeof of, .hwndOwner = w, .lpstrFile = file, .nMaxFile = MAX_PATH,
                                 .lpstrFilter = g_which == G_SW ? L"Savage Wind (savagewind.exe)\0savagewind.exe\0Programs (*.exe)\0*.exe\0"
                                                                : L"Programs (*.exe)\0*.exe\0",
@@ -881,6 +904,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     wchar_t *s = wcsrchr(g_dir, L'\\');
     if (s) s[1] = 0;
     swprintf(g_ini, MAX_PATH, L"%lsclearskies.ini", g_dir);
+    wcscpy(g_own_ini, g_ini);
     first_ini();
     load_ini();
 

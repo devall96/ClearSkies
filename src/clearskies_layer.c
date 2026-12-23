@@ -829,6 +829,9 @@ static void first_instance(void) {
     exe_path(exe, sizeof exe);
     LOG("Clear Skies loaded into %s\n", exe);
 #ifdef _WIN32
+    if (getenv("CLEARSKIES_UNSAVED"))  // (from launcher.c, save_ini)
+        LOG("Clear Skies can't save choices in its own folder: move it to a place where you can save files, or check that "
+            "clearskies.ini isn't read-only\n");
     // Tells ClearSkies.exe, which is waiting to hear whether the game loads the layer (launcher.c, watch_game)
     const char *event = getenv("CLEARSKIES_LOADED_EVENT");
     HANDLE loaded = event && *event ? OpenEventA(EVENT_MODIFY_STATE, FALSE, event) : NULL;

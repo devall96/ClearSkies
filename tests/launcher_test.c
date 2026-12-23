@@ -17,7 +17,7 @@
 
 #include "../src/vk_min.h"
 
-#define ID_PLAY 103  // (src/launcher.c)
+enum { ID_GAME = 101, ID_PLAY = 103, ID_G_SW = 106, ID_G_TOTK };  // (src/launcher.c)
 
 static int elevated(void) {  // as the Vulkan loader sees it: high integrity
     HANDLE t;
@@ -200,6 +200,25 @@ static int press_play(void) {
     return w != NULL;
 }
 
+static void game_box(HWND w, int game, const wchar_t *path) {  // chooses the game and types a path (NULL: leaves it)
+    SendMessageA(w, WM_COMMAND, (WPARAM)game, 0);
+    if (path) SendMessageW(GetDlgItem(w, ID_GAME), WM_SETTEXT, 0, (LPARAM)path);
+}
+
+// Play, where no message may come up; one that does is closed, so that the launcher ends
+static int plays_quietly(HANDLE h) {
+    press_play();
+    for (int t = 0; t < 15000 && !ended(h, 100); t += 100) {
+        HWND box = message(0);
+        if (!box) continue;
+        says(box, "(none was expected)");
+        answer(box);
+        TerminateProcess(h, 1);
+        return 0;
+    }
+    return ended(h, 0);
+}
+
 // Every file of the download, whatever is in it: as an update unzipped over the old folder
 static int copy_download(const wchar_t *from) {
     wchar_t a[MAX_PATH * 2], b[MAX_PATH * 2];
@@ -333,6 +352,7 @@ int wmain(int argc, wchar_t **argv) {
     check("settings can't be saved, --play: starts without asking", ended(h, 20000) && strstr(game_note(), "loaded=1"));
     wcscpy(g_log, temp);
     check("... with the chosen look and the other settings", strstr(read_file(g_log), "preset: bruz") && strstr(g_text, "with settings changed"));
+    check("... and the finished log says that it couldn't save", strstr(g_text, "loaded into") && strstr(g_text, "can't save choices"));
     wcscpy(g_log, kept);
     h = run(L"--as-admin --preset cobalt -- load 1000");
     int pressed = press_play();
@@ -344,6 +364,41 @@ int wmain(int argc, wchar_t **argv) {
     wcscpy(g_log, kept);
     check("... and the saved settings are as they were", setting(L"clarity", L"preset", L"filmic"));
     SetFileAttributesW(g_ini, FILE_ATTRIBUTE_NORMAL);
+
+    // clearskies.ini only in use for a moment: the next choice goes into it again
+    h = run(L"--as-admin --preset bruz -- load 1000");
+    HWND w = find("ClearSkiesLauncher", 10000);
+    HANDLE busy = CreateFileW(g_ini, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    game_box(w, ID_G_TOTK, L"");
+    press_play();  // (no path: it says so and stays open)
+    box = message(10000);
+    int told = box && says(box, "can't save your choices") && answer(box);
+    box = message(10000);
+    check("settings in use by another program: says so", busy != INVALID_HANDLE_VALUE && told && box && says(box, "Choose it first") && answer(box));
+    if (busy != INVALID_HANDLE_VALUE) CloseHandle(busy);
+    game_box(w, ID_G_SW, NULL);
+    check("... and once they're free again, Play saves without a message", plays_quietly(h) && strstr(game_note(), "loaded=1") &&
+          setting(L"clarity", L"preset", L"bruz") && setting(L"clarity", L"bloomFactor", L"0.25"));
+    check("... with the log in its own place, and nothing about saving", strstr(read_file(g_log), "preset: bruz") && !strstr(g_text, "can't save"));
+
+    // Paths as people paste them
+    wchar_t typed[MAX_PATH + 16];
+    h = start(L"--as-admin -- load 1000");
+    w = find("ClearSkiesLauncher", 10000);
+    swprintf(typed, MAX_PATH + 16, L"\"%ls\"", g_game);
+    game_box(w, ID_G_SW, typed);
+    check("a path pasted with quotes: starts the game, no message", plays_quietly(h) && strstr(game_note(), "loaded=1") && setting(L"launcher", L"game", g_game));
+    h = start(L"--as-admin -- load 1000");
+    w = find("ClearSkiesLauncher", 10000);
+    swprintf(typed, MAX_PATH + 16, L" %ls  ", g_game);
+    game_box(w, ID_G_SW, typed);
+    check("a path with spaces around it: the same", plays_quietly(h) && strstr(game_note(), "loaded=1") && setting(L"launcher", L"game", g_game));
+    WritePrivateProfileStringW(L"launcher", L"totk_game", L"C:\\old\\totk.exe", g_ini);
+    h = start(L"--as-admin -- load 1000");
+    w = find("ClearSkiesLauncher", 10000);
+    game_box(w, ID_G_TOTK, L"");
+    game_box(w, ID_G_SW, NULL);
+    check("TOTK's path emptied: no message, and it stays empty", plays_quietly(h) && strstr(game_note(), "loaded=1") && setting(L"launcher", L"totk_game", L""));
 
     h = run(L"--as-admin --play -- load");
     check("--play: ends by itself", ended(h, 20000));

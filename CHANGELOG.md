@@ -13,6 +13,8 @@
 - **Windows: choices that can't be saved** (Clear Skies in Program Files, a read-only `clearskies.ini`) were dropped
   without a word, and the game started with the old look. Now they count until Clear Skies is closed, and a message says
   what to do. With `--play` there's no message, only a line in the log, which is then in `%TEMP%\ClearSkies`.
+- **Windows: a game path pasted with quotes** (Windows 11's "Copy as path") or with spaces around it works, and TOTK's
+  path can be emptied again.
 - **Windows: the game's arguments (after `--`) reach it exactly as given,** also with quotes in them, with a backslash at
   the end, and empty ones. A command line too long for Windows is refused with a message instead of being cut off.
 - **Windows: running Clear Skies as administrator no longer silently does nothing.** A game started that way runs as
@@ -26,7 +28,7 @@
   off, instead of "error 740".
 - **Clear Skies says when the game didn't load it.** `clearskies.log` now starts out saying that the game hasn't loaded
   Clear Skies yet, and is replaced as soon as it does, so an older run's log can't be mistaken for this one's (Windows
-  and Linux). On Windows, after Play in the window, Clear Skies also shows a message when the game has closed without
+  and Linux; not in a folder where Clear Skies can't write files: an old log can stay there). On Windows, after Play in the window, Clear Skies also shows a message when the game has closed without
   ever loading it (not with `--play`, not as administrator, and not when the game ran for less than 30 seconds).
   Nothing comes up while the game runs.
 - **Savage Wind 0.7.2 without HDR: the presets were too bright with Video > Bloom at anything but 0 or 100%.** Savage
