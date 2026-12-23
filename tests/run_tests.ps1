@@ -26,7 +26,7 @@ foreach ($p in $presets) {
     # (Clarity in Savage Wind's HDR version is its HDR program, compiled as well: two different programs)
     $programs = @([regex]::Matches($log, 'program ([0-9a-f]{8})') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     $ok = $LASTEXITCODE -eq 0 -and $loaded -and ($(if ($p -eq 'off') { $replaced -eq 0 -and $hdr -eq 0 } else {
-        $replaced -eq 1 -and $hdr -eq 1 -and $programs.Count -eq 2 -and $log -match 'compiled for HDR' }))
+        $replaced -eq 1 -and $hdr -eq 3 -and $programs.Count -eq 2 -and $log -match 'compiled for HDR' }))
     if (-not $ok) { $failed++ }
     '{0,-20} {1}' -f $p, $(if ($ok) { 'ok' } else { "FAIL`n$out`n$log" })
 }

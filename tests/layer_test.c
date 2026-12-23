@@ -48,20 +48,39 @@ static const char k_tonemap[] =  // shaped like Savage Wind's translation of BOT
     "  c0 = vec4(1.0 - exp2(c * uintBitsToFloat(0xbfb8aa3bu)), l);\n"
     "}\n";
 
-static const char k_hdr[] =  // shaped like Savage Wind 0.6's HDR version of the composite (hdr.c), made from the same source
+// shaped like Savage Wind 0.6's HDR version of the composite (hdr.c), made from the same source; SLOPE: the division as
+// written, or as an optimiser leaves it
+#define DIVIDED "/ 12.92"
+#define MULTIPLIED "* uintBitsToFloat(0x3d9e8391u)"
+#define HDR(SLOPE) \
+    "#version 460\n" \
+    "layout(set = 1, binding = 32) uniform sampler2D t0;\n" \
+    "layout(set = 1, binding = 33) uniform sampler2D t1;\n" \
+    "layout(location = 0) in vec4 v0;\n" \
+    "layout(location = 0) out vec4 c0;\n" \
+    "layout(push_constant) uniform VkHdrParams { vec4 p[5]; } sw_hdr;\n" \
+    "float psy_srgb_decode(float x) { return x <= 0.04045 ? x " SLOPE " : pow((x + 0.055) / 1.055, 2.4); }\n" \
+    "void main() {\n" \
+    "  vec3 x = min(texture(t0, v0.xy).rgb, vec3(10000.0)) + min(texture(t1, v0.xy).rgb, vec3(10000.0)) * sw_hdr.p[1].z;\n" \
+    "  float l = max(x.r * 0.2989 + x.g * 0.5866 + x.b * 0.1144, 0.0);\n" \
+    "  vec3 c = vec3(1.0) - exp(-x);\n" \
+    "  if (sw_hdr.p[4].x > 0.5) c *= psy_srgb_decode(l);\n" \
+    "  c0 = vec4(c * sw_hdr.p[0].x, 1.0);\n" \
+    "}\n"
+
+static const char k_hdr[] = HDR(DIVIDED), k_hdr_mul[] = HDR(MULTIPLIED);
+
+static const char k_near[] =  // the same sRGB decode, luma, textures and push block, but no clamp to 10000: not the composite
     "#version 460\n"
     "layout(set = 1, binding = 32) uniform sampler2D t0;\n"
     "layout(set = 1, binding = 33) uniform sampler2D t1;\n"
     "layout(location = 0) in vec4 v0;\n"
     "layout(location = 0) out vec4 c0;\n"
-    "layout(push_constant) uniform VkHdrParams { vec4 p[5]; } sw_hdr;\n"
-    "float psy_srgb_decode(float x) { return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4); }\n"
+    "layout(push_constant) uniform P { vec4 p[5]; } pc;\n"
+    "float decode(float x) { return x <= 0.04045 ? x * uintBitsToFloat(0x3d9e8391u) : pow((x + 0.055) / 1.055, 2.4); }\n"
     "void main() {\n"
-    "  vec3 x = min(texture(t0, v0.xy).rgb, vec3(10000.0)) + min(texture(t1, v0.xy).rgb, vec3(10000.0)) * sw_hdr.p[1].z;\n"
-    "  float l = max(x.r * 0.2989 + x.g * 0.5866 + x.b * 0.1144, 0.0);\n"
-    "  vec3 c = vec3(1.0) - exp(-x);\n"
-    "  if (sw_hdr.p[4].x > 0.5) c *= psy_srgb_decode(l);\n"
-    "  c0 = vec4(c * sw_hdr.p[0].x, 1.0);\n"
+    "  vec3 x = texture(t0, v0.xy).rgb + texture(t1, v0.xy).rgb * pc.p[1].z;\n"
+    "  c0 = vec4(vec3(decode(x.r * 0.2989 + x.g * 0.5866 + x.b * 0.1144)), 1.0);\n"
     "}\n";
 
 static const char k_push[] =  // a shader with settings in push constants and the same two textures, but not the composite
@@ -100,6 +119,26 @@ static const char k_totk[] =  // shaped like the TOTK PC recomp's translation of
     "  c0 = vec4(1.0 - exp2(c * -1.442695), l);\n"
     "}\n";
 
+// shaped like the TOTK PC recomp's HDR tone map (shaders/hdr_tonemap.frag): the same bindings, no push block
+#define TOTK_HDR(CLAMP, SLOPE) \
+    "#version 460\n" \
+    "layout(set = 1, binding = 0) uniform Support { vec4 s[4]; } support;\n" \
+    "layout(set = 1, binding = 1) uniform sampler2D t0;\n" \
+    "layout(set = 1, binding = 2) uniform sampler2D t1;\n" \
+    "layout(set = 1, binding = 3) uniform C3 { vec4 c[4]; } c3;\n" \
+    "layout(set = 1, binding = 4) uniform C4 { vec4 c[4]; } c4;\n" \
+    "layout(location = 0) in vec4 v0;\n" \
+    "layout(location = 0) out vec4 c0;\n" \
+    "float decode(float x) { return x <= 0.04045 ? x " SLOPE " : pow((x + 0.055) / 1.055, 2.4); }\n" \
+    "void main() {\n" \
+    "  vec3 c = " CLAMP " * c3.c[0].x + texture(t1, v0.xy).rgb * c4.c[0].x;\n" \
+    "  c = vec3(1.0) - exp(-c);\n" \
+    "  c0 = vec4(vec3(decode(c.r), decode(c.g), decode(c.b)) * support.s[3].x, 1.0);\n" \
+    "}\n"
+#define CLAMPED "min(texture(t0, v0.xy).rgb, vec3(10000.0))"
+static const char k_totk_hdr[] = TOTK_HDR(CLAMPED, DIVIDED), k_totk_hdr_mul[] = TOTK_HDR(CLAMPED, MULTIPLIED),
+                  k_totk_near[] = TOTK_HDR("texture(t0, v0.xy).rgb", MULTIPLIED);  // (no clamp: not the composite)
+
 typedef void *(*PFN_init)(void);
 typedef void (*PFN_set_env)(void *, int, uint32_t);
 typedef void *(*PFN_compile)(void *, const char *, size_t, int, const char *, const char *, void *);
@@ -108,7 +147,7 @@ typedef size_t (*PFN_len)(void *);
 typedef const char *(*PFN_bytes)(void *);
 
 static HMODULE g_sc;
-static uint32_t *spirv(const char *src, size_t *bytes) {
+static uint32_t *spirv(const char *src, int optimise, size_t *bytes) {
     PFN_init ci = (PFN_init)(void *)GetProcAddress(g_sc, "shaderc_compiler_initialize");
     PFN_init oi = (PFN_init)(void *)GetProcAddress(g_sc, "shaderc_compile_options_initialize");
     PFN_set_env env = (PFN_set_env)(void *)GetProcAddress(g_sc, "shaderc_compile_options_set_target_env");
@@ -119,6 +158,8 @@ static uint32_t *spirv(const char *src, size_t *bytes) {
     PFN_bytes err = (PFN_bytes)(void *)GetProcAddress(g_sc, "shaderc_result_get_error_message");
     void *c = ci(), *o = oi();
     env(o, 0, (1u << 22) | (3u << 12));
+    if (optimise)  // (shaderc_optimization_level_performance, as Savage Wind does with AMD's own shader compiler)
+        ((void (*)(void *, int))(void *)GetProcAddress(g_sc, "shaderc_compile_options_set_optimization_level"))(o, 2);
     void *r = comp(c, src, strlen(src), 1, "test.frag", "main", o);
     if (st(r)) { printf("FAIL: test shader didn't compile: %s\n", err(r)); return NULL; }
     *bytes = len(r);
@@ -148,10 +189,29 @@ int main(int argc, char **argv) {
     }
 #endif
     if (!g_sc) { printf("FAIL: can't load %s\n", p); return 1; }
-    size_t nt, no, nh, np, nk;
-    uint32_t *tonemap = spirv(k_tonemap, &nt), *other = spirv(k_other, &no), *hdr = spirv(k_hdr, &nh), *push = spirv(k_push, &np),
-             *totk = spirv(k_totk, &nk);
-    if (!tonemap || !other || !hdr || !push || !totk) return 1;
+    // Every shader, and how the run_tests scripts expect the layer to take it with each game. They read the log in this
+    // order: the composite first, then Savage Wind's HDR version.
+    static const struct { const char *what, *glsl; int optimise; } shaders[] = {
+        {"tone-map", k_tonemap, 0},                     // Savage Wind: the composite
+        {"HDR tone-map", k_hdr, 0},                     // Savage Wind: its HDR version, three forms
+        {"HDR tone-map, optimised", k_hdr, 1},
+        {"HDR tone-map, multiplied", k_hdr_mul, 0},
+        {"TOTK tone-map", k_totk, 0},                   // TOTK: the composite
+        {"TOTK HDR tone-map", k_totk_hdr, 0},           // TOTK: its HDR version, three forms
+        {"TOTK HDR tone-map, optimised", k_totk_hdr, 1},
+        {"TOTK HDR tone-map, multiplied", k_totk_hdr_mul, 0},
+        {"other", k_other, 0},                          // the rest: never replaced
+        {"push-constant", k_push, 0},
+        {"no clamp", k_near, 0},
+        {"no clamp, optimised", k_near, 1},
+        {"TOTK, no clamp", k_totk_near, 0},
+        {"TOTK, no clamp, optimised", k_totk_near, 1},
+    };
+    enum { NSHADERS = sizeof shaders / sizeof shaders[0] };
+    uint32_t *code[NSHADERS];
+    size_t size[NSHADERS];
+    for (int i = 0; i < NSHADERS; i++)
+        if (!(code[i] = spirv(shaders[i].glsl, shaders[i].optimise, &size[i]))) return 1;
 
     HMODULE vk = LoadLibraryA(VULKAN_FILE);
     if (!vk) { printf("FAIL: no Vulkan loader (" VULKAN_FILE ")\n"); return 1; }
@@ -180,23 +240,18 @@ int main(int argc, char **argv) {
     PFN_vkCreateShaderModule csm = (PFN_vkCreateShaderModule)(void *)vkGetDeviceProcAddr(dev, "vkCreateShaderModule");
     typedef void (VKAPI_PTR *PFN_dsm)(VkDevice, VkShaderModule, const void *);
     PFN_dsm dsm = (PFN_dsm)(void *)vkGetDeviceProcAddr(dev, "vkDestroyShaderModule");
-    VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, nt, tonemap};
-    // (the order the run_tests scripts expect in the log: the composite, then Savage Wind's HDR version)
-    // (then TOTK's composite, which only the totk profile replaces)
-    const uint32_t *code[5] = {tonemap, hdr, other, push, totk};
-    const size_t size[5] = {nt, nh, no, np, nk};
-    static const char *const what[5] = {"tone-map", "HDR tone-map", "other", "push-constant", "TOTK tone-map"};
+    VkShaderModuleCreateInfo mi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, 0, NULL};
     int fails = 0;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < NSHADERS; i++) {
         VkShaderModule m = 0;
         mi.codeSize = size[i], mi.pCode = code[i];
-        if ((r = csm(dev, &mi, NULL, &m)) || !m) { printf("FAIL: %s module %d\n", what[i], r); fails++; }
+        if ((r = csm(dev, &mi, NULL, &m)) || !m) { printf("FAIL: %s module %d\n", shaders[i].what, r); fails++; }
         if (m) dsm(dev, m, NULL);
     }
     PFN_vkDestroyDevice dd = (PFN_vkDestroyDevice)(void *)vkGetDeviceProcAddr(dev, "vkDestroyDevice");
     dd(dev, NULL);
     GET(PFN_vkDestroyInstance, vkDestroyInstance);
     vkDestroyInstance(inst, NULL);
-    if (!fails) printf("ok: all five shader modules created\n");
+    if (!fails) printf("ok: all %d shader modules created\n", NSHADERS);
     return fails ? 1 : 0;
 }

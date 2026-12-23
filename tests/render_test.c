@@ -51,6 +51,7 @@ static const char k_hdr[] = HEAD  // (as in layer_test.c)
     "}\n";
 
 static void *g_sc;
+static int g_optimise;  // (as Savage Wind does with fragment shaders when AMD's own shader compiler is used)
 static uint32_t *spirv(const char *src, int stage, size_t *bytes) {
     void *(*init)(void) = (void *(*)(void))dlsym(g_sc, "shaderc_compiler_initialize");
     void *(*opts)(void) = (void *(*)(void))dlsym(g_sc, "shaderc_compile_options_initialize");
@@ -63,6 +64,7 @@ static uint32_t *spirv(const char *src, int stage, size_t *bytes) {
     const char *(*err)(void *) = (const char *(*)(void *))dlsym(g_sc, "shaderc_result_get_error_message");
     void *o = opts();
     env(o, 0, (1u << 22) | (3u << 12));
+    if (g_optimise) ((void (*)(void *, int))dlsym(g_sc, "shaderc_compile_options_set_optimization_level"))(o, 2);
     void *r = comp(init(), src, strlen(src), stage, "test", "main", o);
     if (status(r)) { printf("FAIL: test shader didn't compile: %s\n", err(r)); exit(1); }
     *bytes = len(r);
@@ -380,6 +382,8 @@ int main(int argc, char **argv) {
     uint32_t *vs = spirv(k_vs, 0, &g_vs_bytes);
     g_vs = module(vs, g_vs_bytes);
     H plain = pipeline(k_plain), hdr = pipeline(hdr_glsl);
+    g_optimise = 1;
+    H hdr_opt = pipeline(hdr_glsl);
 
     // Savage Wind's pushes at its default HDR settings (peak 1000, game and HUD 203 nits, blend 18%). p[1].z: bloom;
     // p[2].x: 0 the game's own curve ("Vanilla", and SDR), 1 PsychoV, -1 tone mapper off; p[4].y: off, but in HDR.
@@ -396,6 +400,7 @@ int main(int argc, char **argv) {
     p = SDR(sdr50), same("SDR, Bloom 50%: as with the game's own shader", &p, &want);
     p = SDR(sdr200), same("SDR, Bloom 200%", &p, &want);
     p = SDR(off_sdr), same("SDR, tone mapper off", &p, &want);
+    p = draw(hdr_opt, sdr50, NULL, 0), same("SDR, Bloom 50%, the game's shader optimised", &p, &want);
 
     sc = swapchain(64, VK_COLOR_SPACE_HDR10_ST2084_EXT, sc);
     Pic high = HDR(psycho), high_white = HDR(psycho_white);
@@ -405,6 +410,7 @@ int main(int argc, char **argv) {
     if (!above) g_fails++;
     printf("%-4s HDR: highlights above white (brightest %.2f)\n", above ? "ok" : "FAIL", top);
     p = HDR(vanilla), same("HDR, Vanilla: as before", &p, &high);
+    p = draw(hdr_opt, psycho, as_float, sizeof as_float), same("HDR, the game's shader optimised", &p, &high);
     p = HDR(vanilla50), same("HDR, Vanilla, Bloom 50%", &p, &high);
     p = HDR(vanilla_white), same("HDR, Vanilla, its own game white", &p, &high_white);
     p = HDR(off_hdr), same("HDR, tone mapper off", &p, &high);

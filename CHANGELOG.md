@@ -35,15 +35,31 @@
   Wind now draws its SDR picture with its HDR tone-mapping shader there, and Clear Skies put Clarity's HDR version in
   its place, so highlights came out too bright and clipped. The same happened with its tone mapper off (0.7.1 too), and
   in HDR with frame generation, where Savage Wind shows its SDR picture. Clear Skies now goes by what Savage Wind
-  draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Windows and Linux. (The Bloom
-  strength itself has no effect while a preset is on: Clarity uses its own. Bloom at 0 still turns it off.) At
-  Bloom 50% the sky was about 10 to 14% brighter than at 100% with 0.3.0, and within 1% with 0.3.1 (Savage Wind
-  0.7.2-beta.1 on Linux, two presets).
+  draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Seen on Linux; on Windows with
+  some AMD cards the look was missing instead, see below. (The Bloom strength itself has no effect while a preset is on:
+  Clarity uses its own. Bloom at 0 still turns it off.) At Bloom 50% the sky was about 10 to 14% brighter than at 100%
+  with 0.3.0, and within 1% with 0.3.1 (Savage Wind 0.7.2-beta.1 on Linux, two presets).
+- **Savage Wind on Windows with some AMD cards: no look where it draws with its HDR tone-mapping shader,** seen at Bloom
+  50% without HDR (0.3.0 too). With AMD's own shader compiler (going by Savage Wind's source: its Windows driver on cards
+  before RDNA 3) Savage Wind has its fragment shaders optimised, which turns a division by 12.92 into a multiplication
+  by 1 / 12.92, and Clear Skies looked only for 12.92. Now it knows both forms. The same shader draws with HDR on and with
+  the tone mapper off. Given the same shader on Linux (`SAVAGEWIND_VK_OPT_FS=1`), 0.3.0 had no look in HDR either, and
+  0.3.1 has it. HDR on Windows itself hasn't been tried. TOTK isn't
+  affected, going by its source: its HDR shader is the same in every build and has both numbers.
+- `clearskies.log` says "Clarity draws its SDR picture there" only when Clarity really is in the place of Savage Wind's
+  HDR shader, and says so when Savage Wind draws with an HDR shader that Clear Skies doesn't recognise.
+- Known: in TOTK, five looks (Serfrost, Jamie, The Complaining Gamer, Filmic, Godot's Mexican) draw very faint lines on
+  the edges of the 64-pixel tiles TOTK draws in, in the sky and on distant mountains; 0.3.0 did with Serfrost too. Their
+  sharpening makes them (`lumapassing = 0` turns it off).
+- Known: `ColorMatrix_Red`, `ColorMatrix_Green`, `ColorMatrix_Blue` and `CM_Strength` change nothing, because of a mistake
+  in Cemu's own pack that Clear Skies keeps. No look uses them.
 - Known: right after switching HDR or frame generation while playing, one frame can come out with the wrong brightness.
-- Otherwise Savage Wind 0.7.2 (0.7.2-beta.1) needed no change, from reading its source: its tone-mapping shaders, how it
-  opens Vulkan and how it restarts itself still fit Clear Skies.
+- Otherwise Savage Wind 0.7.2 (0.7.2-beta.1) needed no change: how it opens Vulkan and how it restarts itself still fit
+  Clear Skies.
 - `tests/render_test.c` draws with every preset on a software GPU and compares the pictures: SDR with either of Savage
-  Wind's shaders, HDR, and HDR with frame generation (part of `tests/run_tests.sh`).
+  Wind's shaders, HDR, and HDR with frame generation (part of `tests/run_tests.sh`). It and
+  `tests/layer_test.c` also use both games' HDR shaders (stand-ins) as an optimiser leaves them, and look-alikes that
+  must stay as they are.
 - `tests/launcher_test.c` tests ClearSkies.exe with a fake game, also in GitHub's Windows check (whose machines run as
   administrator, so the checks for a normal start only run on a PC).
 - The README and the website now say what HDR settings still count with a preset on, and that nobody has tried a Steam

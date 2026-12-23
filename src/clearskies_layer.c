@@ -356,7 +356,9 @@ static int scan_spirv(const uint32_t *w, size_t n, ShaderInfo *si) {
                 if (x[3] == 0x461c4000u) si->c_clamp = 1;       // 10000.0
                 else if (x[3] == 0x3e99096cu) si->c_luma = 1;   // 0.2989
                 else if (x[3] == 0xbfb8aa3bu) si->c_log2e = 1;  // -log2(e)
-                else if (x[3] == 0x414eb852u) si->c_srgb_slope = 1;  // 12.92
+                // 12.92, or 1 / 12.92: an optimiser turns the division into a multiplication (Savage Wind has its
+                // fragment shaders optimised when AMD's own shader compiler is used, as on Windows with older cards)
+                else if (x[3] == 0x414eb852u || x[3] == 0x3d9e8391u) si->c_srgb_slope = 1;
                 else if (x[3] == 0x3d25aee6u) si->c_srgb_knee = 1;   // 0.04045
             }
             break;
@@ -752,6 +754,8 @@ static void dump_shader(const uint32_t *code, size_t bytes, const ShaderInfo *si
 
 // ------------------------------------------------------------------ swapping a shader
 
+static int g_hdr_known, g_hdr_replaced;  // the game's HDR shader (kind 2): recognised; and Clarity is in its place
+
 // The SPIR-V to give the driver for this shader: Clarity's when it is the game's composite (*kind: which, as the game
 // profile's what[] counts from 1), else the game's own (*kind 0). Also feeds the dump.
 static const uint32_t *swap_code(const uint32_t *code, size_t bytes, size_t *out_bytes, int *kind) {
@@ -763,6 +767,7 @@ static const uint32_t *swap_code(const uint32_t *code, size_t bytes, size_t *out
     int k = tonemap_kind(&si);
     if (g_dump) dump_shader(code, bytes, &si, k);
     if (!k || g_preset < 0) return code;
+    if (k == 2) __atomic_store_n(&g_hdr_known, 1, __ATOMIC_RELAXED);
     size_t nwords = 0;
     if (k == 2 && g_game->hdr) {
         long off = ubo_last_offset(code, bytes / 4, 1, 0);
@@ -779,6 +784,7 @@ static const uint32_t *swap_code(const uint32_t *code, size_t bytes, size_t *out
 }
 
 static void log_replaced(int kind, const uint32_t *spv, size_t bytes, const char *how) {
+    if (kind == 2) __atomic_store_n(&g_hdr_replaced, 1, __ATOMIC_RELAXED);
 #ifdef _WIN32
     static volatile LONG count;
     LONG c = InterlockedIncrement(&count);
@@ -1091,7 +1097,12 @@ static void VKAPI_CALL layer_CmdPushConstants(VkCommandBuffer cb, uint64_t layou
     if (stages == VK_SHADER_STAGE_FRAGMENT_BIT && !off && v) {
         if (size == SW_HDR_FLOATS * sizeof *v) {
             // (only Savage Wind's tone-mapping pushes 80 bytes to a fragment shader; its last two are unused and 0)
-            if (v[18] == 0.0f && v[19] == 0.0f && pushes_sdr(v)) {
+            if (v[18] == 0.0f && v[19] == 0.0f && !__atomic_load_n(&g_hdr_replaced, __ATOMIC_RELAXED)) {
+                static int told;  // (recognised but not replaced: the log already says why)
+                if (!__atomic_load_n(&g_hdr_known, __ATOMIC_RELAXED) && !__atomic_exchange_n(&told, 1, __ATOMIC_RELAXED))
+                    LOG("Savage Wind draws with its HDR tone-mapping, which this Clear Skies doesn't recognise: the look "
+                        "doesn't show there\n");
+            } else if (v[18] == 0.0f && v[19] == 0.0f && pushes_sdr(v)) {
                 float mine[SW_HDR_FLOATS];
                 memcpy(mine, v, sizeof mine);
                 mine[18] = 1.0f;  // (clarity_shader.h, hdr_sdr())
