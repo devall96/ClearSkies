@@ -501,7 +501,7 @@ def check_versions():
             ("CHANGELOG.md", r"^## (\d\S*)", v),
             ("README.md", r"\*\*New in (\d+\.\d+\.\d+)", v),
             ("README.md", r"ClearSkies-(\d[\d.]*)-x86_64\.AppImage", v),
-            ("docs/index.html", r"New in (\d+\.\d+\.\d+)</span>", v),
+            ("docs/index.html", r"<b>New in (\d+\.\d+\.\d+):</b>", v),
             ("docs/index.html", r">Get (\d+\.\d+\.\d+)</a>", v)):
         got = only(pattern, n)
         if got and got != want:
