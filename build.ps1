@@ -1,6 +1,6 @@
 # Clear Skies: build with Zig (zig cc, a complete C toolchain for Windows in one download).
 #   powershell -ExecutionPolicy Bypass -File build.ps1 [-Zig C:\path\to\zig.exe]
-# Output: dist\ClearSkies\ (the mod, ready to zip), build\layer_test.exe (tests\run_tests.ps1)
+# Output: dist\ClearSkies\ (the mod, ready to zip), build\layer_test.exe (tests\run_tests.ps1), build\launcher_test.exe
 param([string]$Zig = '')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -26,6 +26,7 @@ Run (@('cc') + $target + $cflags + @('-shared', '-o', "$root\dist\ClearSkies\cle
 Run (@('cc') + $target + $cflags + @('-municode', '-Wl,--subsystem,windows', '-o', "$root\dist\ClearSkies\ClearSkies.exe",
     "$root\src\launcher.c", "$root\src\launcher.rc", '-lcomctl32', '-lcomdlg32', '-lshell32', '-ldwmapi', '-luxtheme', '-lgdi32', '-s'))
 Run (@('cc') + $target + $cflags + @('-o', "$root\build\layer_test.exe", "$root\tests\layer_test.c"))
+Run (@('cc') + $target + $cflags + @('-o', "$root\build\launcher_test.exe", "$root\tests\launcher_test.c"))
 Remove-Item "$root\dist\ClearSkies\*.pdb", "$root\dist\ClearSkies\*.lib" -ErrorAction SilentlyContinue
 
 foreach ($f in 'VkLayer_clearskies.json', 'clearskies.ini', 'LICENSE', 'LICENSES.txt', 'README.md') {

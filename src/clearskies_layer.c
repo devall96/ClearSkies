@@ -770,6 +770,12 @@ static void first_instance(void) {
     char exe[PATH_LEN];
     exe_path(exe, sizeof exe);
     LOG("Clear Skies loaded into %s\n", exe);
+#ifdef _WIN32
+    // Tells ClearSkies.exe, which is waiting to hear whether the game loads the layer (launcher.c, watch_game)
+    const char *event = getenv("CLEARSKIES_LOADED_EVENT");
+    HANDLE loaded = event && *event ? OpenEventA(EVENT_MODIFY_STATE, FALSE, event) : NULL;
+    if (loaded) { SetEvent(loaded); CloseHandle(loaded); }
+#endif
     pick_game(exe);
     load_settings();
     if (!g_game->kind && g_game->note) LOG("%s\n", g_game->note);

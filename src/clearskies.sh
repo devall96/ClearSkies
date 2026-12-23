@@ -149,6 +149,12 @@ export CLEARSKIES_INI="$INI"
 unset SAVAGEWIND_HDR_TONEMAP
 
 say "starting with preset $(ini_get clarity preset); the log is $HERE/clearskies.log"
+# (the layer replaces this with its own log as soon as the game loads it)
+{
+    echo "Clear Skies is starting the game, and the game hasn't loaded Clear Skies yet."
+    echo "This text is replaced as soon as it does. If it's still here with the game running, Clear Skies is not on and" \
+        "the game has its own look: see Troubleshooting in README.md."
+} 2>/dev/null >"$HERE/clearskies.log" || true
 if [ "$wrapped" = 1 ]; then exec "$@"; fi
 cd "$(dirname -- "$game")"
 exec "$game" "$@"

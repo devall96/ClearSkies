@@ -63,6 +63,15 @@ rm -f "$CONF/clearskies.log"
 grep -q 'replaces the tone-mapping composite' "$CONF/clearskies.log" || fail "--play: Clarity wasn't swapped in"
 echo ok
 
+echo "== Play, and the game doesn't load the layer: the log says so, not an older run's"
+printf '#!/bin/sh\nexit 0\n' >"$WORK/no_vulkan.sh" && chmod +x "$WORK/no_vulkan.sh"
+"$APP" --game "$WORK/no_vulkan.sh" --no-play >/dev/null
+"$APP" --play || fail "--play (no layer)"
+grep -q "hasn't loaded Clear Skies yet" "$CONF/clearskies.log" || fail "--play (no layer): the log doesn't say so"
+if grep -q 'replaces the tone-mapping' "$CONF/clearskies.log"; then fail "--play (no layer): an older run's log is still there"; fi
+"$APP" --game "$WORK/fake_savage_wind.sh" --no-play >/dev/null
+echo ok
+
 echo "== Play TOTK (the fake game again, named totk: not TOTK)"
 cp "$WORK/fake_savage_wind.sh" "$WORK/totk"
 "$APP" --game "$WORK/totk" --no-play | grep -q '(TOTK)' || fail "--game .../totk wasn't taken for TOTK"

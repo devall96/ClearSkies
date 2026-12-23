@@ -70,5 +70,17 @@ if command -v python3 >/dev/null 2>&1; then
     log="top: $top, the composite: $known"
     check "dump_report" '[ -n "$top" ] && [ "$top" = "$known" ]'
 fi
+
+# clearskies.sh: a game that loads the layer leaves the layer's log, one that doesn't a log that says so.
+SH=$WORK/clearskies-sh
+rm -rf "$SH" && mkdir -p "$SH/extracted/romfs" && cp "$DIST"/* "$SH/"
+printf '#!/bin/sh\nexit 0\n' >"$SH/no_vulkan.sh" && chmod +x "$SH/no_vulkan.sh"
+export SAVAGEWIND_DATA_ROOT="$SH"
+"$SH/clearskies.sh" --preset serfrost "$TEST" "$@" >/dev/null 2>&1 || true
+log=$(cat "$SH/clearskies.log" 2>/dev/null || true)
+check "clearskies.sh" 'printf "%s" "$log" | grep -q "replaces the tone-mapping" && ! printf "%s" "$log" | grep -q "loaded Clear Skies yet"'
+"$SH/clearskies.sh" "$SH/no_vulkan.sh" >/dev/null 2>&1 || true
+log=$(cat "$SH/clearskies.log" 2>/dev/null || true)
+check "layer not loaded" 'printf "%s" "$log" | grep -q "loaded Clear Skies yet" && ! printf "%s" "$log" | grep -q "replaces"'
 if [ "$failed" -gt 0 ]; then echo "$failed check(s) failed"; exit 1; fi
-echo "game and dump checks ok"
+echo "game, dump and log checks ok"

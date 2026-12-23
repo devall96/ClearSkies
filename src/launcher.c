@@ -9,7 +9,11 @@
 //   ClearSkies.exe --play             start straight away with the saved settings
 //   ClearSkies.exe --preset <name>    choose a preset (saved), e.g. --preset filmic --play
 //   ClearSkies.exe --game <path>      choose the game's .exe (saved; one whose name has "totk" in it is TOTK)
+//   ClearSkies.exe --as-admin         when run as administrator: carry on, without offering to restart
 //   ClearSkies.exe ... -- <args>      everything after -- goes to the game (e.g. -- --config)
+//
+// Run as administrator, the game would be too, and the Vulkan loader ignores those variables in such a program, so the
+// game would keep its own look. The launcher then offers to start itself again without administrator rights.
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE
 #define UNICODE
@@ -22,6 +26,7 @@
 #include <commdlg.h>
 #include <dwmapi.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <uxtheme.h>
 
 #include <stdint.h>
@@ -32,7 +37,7 @@
 
 #define LAYER_NAME L"VK_LAYER_CLEARSKIES_savage_wind"
 #define APP_TITLE L"Clear Skies"
-#define APP_VERSION L"0.3.0"
+#define APP_VERSION L"0.3.1"
 
 // The games: each has its own saved path ([launcher] game, totk_game); [launcher] play says which one Play starts.
 enum { G_SW, G_TOTK, G_COUNT };
@@ -99,6 +104,161 @@ static void guess_game(void) {
     if (GetFullPathNameW(p, MAX_PATH, full, NULL) && file_exists(full)) wcscpy(g_paths[G_SW], full);
 }
 
+// ------------------------------------------------------------------ run as administrator
+
+static int g_elevated;            // this process runs as administrator, and so will the game
+static wchar_t g_elevated_why[768];  // ... and why it couldn't be restarted without
+
+// Whether the Vulkan loader would ignore VK_ADD_LAYER_PATH and VK_LAYER_PATH in a process with this token: the loader's
+// own test (is_high_integrity in its loader_environment.c), not "is the user an administrator".
+static int high_integrity(HANDLE token) {
+    union { TOKEN_MANDATORY_LABEL label; BYTE room[SECURITY_MAX_SID_SIZE + sizeof(TOKEN_MANDATORY_LABEL)]; } b;
+    DWORD n;
+    if (!GetTokenInformation(token, TokenIntegrityLevel, &b, sizeof b, &n)) return 0;
+    return *GetSidSubAuthority(b.label.Label.Sid, *GetSidSubAuthorityCount(b.label.Label.Sid) - 1u) >= SECURITY_MANDATORY_HIGH_RID;
+}
+
+static int same_user(HANDLE a, HANDLE b) {
+    union { TOKEN_USER user; BYTE room[SECURITY_MAX_SID_SIZE + sizeof(TOKEN_USER)]; } ua, ub;
+    DWORD n;
+    return GetTokenInformation(a, TokenUser, &ua, sizeof ua, &n) && GetTokenInformation(b, TokenUser, &ub, sizeof ub, &n) &&
+           EqualSid(ua.user.User.Sid, ub.user.User.Sid);
+}
+
+// The desktop's (Explorer's) token: what a program opened with a normal double-click gets. NULL without a desktop, or
+// when that is an administrator's too (the built-in Administrator account, User Account Control turned off).
+static HANDLE desktop_token(void) {
+    HWND shell = GetShellWindow();
+    DWORD pid = 0;
+    HANDLE process, token = NULL;
+    if (shell) GetWindowThreadProcessId(shell, &pid);
+    if (!pid || !(process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid))) return NULL;
+    if (!OpenProcessToken(process, TOKEN_QUERY | TOKEN_DUPLICATE, &token)) token = NULL;
+    CloseHandle(process);
+    if (token && high_integrity(token)) { CloseHandle(token); token = NULL; }
+    return token;
+}
+
+// Starts Clear Skies again with the desktop's token and the same command line. 0, or Windows' error.
+static DWORD restart_as_desktop(HANDLE desktop) {
+    const DWORD rights = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
+    HANDLE token, own = NULL;
+    if (!DuplicateTokenEx(desktop, rights, NULL, SecurityImpersonation, TokenPrimary, &token)) return GetLastError();
+    wchar_t exe[MAX_PATH], cmd[8192];
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    const wchar_t *rest = GetCommandLineW();  // (after the program's own name: quoted, or up to a space)
+    int quoted = 0;
+    for (; *rest && (quoted || (*rest != L' ' && *rest != L'\t')); rest++)
+        if (*rest == L'"') quoted = !quoted;
+    if (swprintf(cmd, sizeof cmd / sizeof cmd[0], L"\"%ls\"%ls", exe, rest) < 0) { CloseHandle(token); return ERROR_BAD_LENGTH; }
+    // This process's environment (Steam's variables, SAVAGEWIND_DATA_ROOT) goes along, unless administrator rights came
+    // from another account's password: then the desktop's user gets their own.
+    SetEnvironmentVariableW(L"__COMPAT_LAYER", NULL);  // (Windows' own mark of "run as administrator")
+    wchar_t *env = OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &own) && same_user(own, desktop) ? GetEnvironmentStringsW() : NULL;
+    STARTUPINFOW si = {.cb = sizeof si};
+    PROCESS_INFORMATION pi;
+    DWORD err = 0;
+    if (CreateProcessWithTokenW(token, 0, exe, cmd, CREATE_UNICODE_ENVIRONMENT, env, NULL, &si, &pi)) {
+        AllowSetForegroundWindow(pi.dwProcessId);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+    } else err = GetLastError();
+    if (env) FreeEnvironmentStringsW(env);
+    if (own) CloseHandle(own);
+    CloseHandle(token);
+    return err;
+}
+
+// Run as administrator: gets a Clear Skies without administrator rights started instead of this one. 1: it was, so
+// this one ends. 0: this one carries on. quiet (--play: a shortcut, Steam, another program) never waits for an answer:
+// it restarts without asking, and what went wrong only goes to the log.
+static int leave_elevated(int quiet) {
+    HANDLE desktop = desktop_token();
+    if (!desktop) {
+        wcscpy(g_elevated_why, L"Windows' desktop itself seems to run as administrator here (the built-in Administrator "
+                               L"account, or User Account Control turned off), so it can't be restarted without. Clear Skies "
+                               L"works from a normal account, or with User Account Control on.");
+    } else {
+        DWORD err = ERROR_CANCELLED;
+        if (quiet || MessageBoxW(NULL, L"Clear Skies is running as administrator.\n\n"
+                                       L"The game would run as administrator too, and Vulkan ignores Clear Skies in such a "
+                                       L"game: it would keep its own look.\n\n"
+                                       L"Restart Clear Skies without administrator rights?",
+                                 APP_TITLE, MB_ICONWARNING | MB_YESNO | MB_SETFOREGROUND) == IDYES)
+            err = restart_as_desktop(desktop);
+        CloseHandle(desktop);
+        if (!err) return 1;
+        if (err == ERROR_CANCELLED) return 0;  // (they said no, knowing what happens)
+        swprintf(g_elevated_why, sizeof g_elevated_why / sizeof g_elevated_why[0],
+                 L"Restarting without administrator rights didn't work (error %lu). Close Clear Skies and open it with a "
+                 L"normal double-click, not with \"Run as administrator\".\n\n"
+                 L"If it always opens as administrator: right-click ClearSkies.exe, choose Properties, then "
+                 L"Compatibility, and untick \"Run this program as an administrator\".", err);
+    }
+    if (!quiet) {
+        wchar_t msg[1024];
+        swprintf(msg, 1024, L"Clear Skies is running as administrator, so the game will be too. Vulkan ignores Clear Skies "
+                            L"in such a game: it will keep its own look.\n\n%ls", g_elevated_why);
+        MessageBoxW(NULL, msg, APP_TITLE, MB_ICONWARNING | MB_SETFOREGROUND);
+    }
+    return 0;
+}
+
+// ------------------------------------------------------------------ did the game load Clear Skies?
+
+// clearskies.log, until the layer replaces it with its own (which it does as soon as the game loads it): so a game that
+// never loads the layer leaves a log that says so, not an older run's.
+static void start_log(void) {
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%lsclearskies.log", g_dir);
+    FILE *f = _wfopen(path, L"w");
+    if (!f) return;
+    fprintf(f, "Clear Skies %ls is starting the game, and the game hasn't loaded Clear Skies yet.\n"
+               "This text is replaced as soon as it does. If it's still here with the game running, Clear Skies is not on "
+               "and the game has its own look: see Troubleshooting in README.md.\n", APP_VERSION);
+    if (g_elevated)
+        fprintf(f, "\nThe reason: Clear Skies was run as administrator, so the game was too, and Vulkan ignores Clear Skies "
+                   "in such a game.\n%ls\n", g_elevated_why);
+    fclose(f);
+}
+
+static HANDLE g_loaded;   // set by the layer when the game loads it (its name is in CLEARSKIES_LOADED_EVENT)
+static HANDLE g_process;  // the game
+
+// A running program with the game's file name: the game starts itself again for some of its settings.
+static HANDLE game_again(void) {
+    const wchar_t *name = wcsrchr(g_game, L'\\');
+    name = name ? name + 1 : g_game;
+    HANDLE found = NULL, all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (all == INVALID_HANDLE_VALUE) return NULL;
+    PROCESSENTRY32W e = {.dwSize = sizeof e};
+    for (BOOL ok = Process32FirstW(all, &e); ok && !found; ok = Process32NextW(all, &e))
+        if (!_wcsicmp(e.szExeFile, name)) found = OpenProcess(SYNCHRONIZE, FALSE, e.th32ProcessID);
+    CloseHandle(all);
+    return found;
+}
+
+// After Play in the window: waits, with no window, until the game has loaded the layer (seconds: Savage Wind draws its
+// start screen with Vulkan too). Only when the game has ended without ever loading it does it say so: until then it
+// might still, and a message would come up over the game.
+static void watch_game(void) {
+    ULONGLONG start = GetTickCount64();
+    while (g_process) {
+        HANDLE either[2] = {g_loaded, g_process};
+        if (WaitForMultipleObjects(2, either, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) return;  // (loaded)
+        CloseHandle(g_process);
+        if (WaitForSingleObject(g_loaded, 3000) == WAIT_OBJECT_0) return;
+        g_process = game_again();
+    }
+    if (GetTickCount64() - start < 30000) return;  // (closed or crashed at once: that's not what this is about)
+    MessageBoxW(NULL, L"The game never loaded Clear Skies, so it had its own look.\n\n"
+                      L"What to check:\n"
+                      L"\x2022  All of Clear Skies' files are together in one folder.\n"
+                      L"\x2022  Your antivirus hasn't blocked or removed clearskies_layer.dll.\n\n"
+                      L"If it keeps happening, please report it: README.md says how.",
+                APP_TITLE, MB_ICONWARNING | MB_SETFOREGROUND);
+}
+
 // ------------------------------------------------------------------ starting the game
 
 static void prepend_env(const wchar_t *name, const wchar_t *value, const wchar_t *sep) {
@@ -110,7 +270,7 @@ static void prepend_env(const wchar_t *name, const wchar_t *value, const wchar_t
     SetEnvironmentVariableW(name, buf);
 }
 
-static int start_game(HWND owner) {
+static int start_game(HWND owner, int watch) {
     if (!file_exists(g_game)) {
         wchar_t msg[160];
         swprintf(msg, 160, L"%ls Choose it first (Browse).", k_games[g_which].where);
@@ -165,18 +325,32 @@ static int start_game(HWND owner) {
     // Up to 0.2.x this turned it off, which capped the picture at white.)
     SetEnvironmentVariableW(L"SAVAGEWIND_HDR_TONEMAP", NULL);
 
+    // (as administrator they already know, and --play starts the game and ends, as always)
+    wchar_t event[64];
+    swprintf(event, 64, L"Local\\ClearSkiesLoaded-%lu", GetCurrentProcessId());
+    if (watch && !g_elevated && !g_loaded) g_loaded = CreateEventW(NULL, TRUE, FALSE, event);
+    SetEnvironmentVariableW(L"CLEARSKIES_LOADED_EVENT", g_loaded ? event : NULL);
+    start_log();
+
     wchar_t cmd[8192];
     swprintf(cmd, sizeof cmd / sizeof cmd[0], L"\"%ls\"%ls%ls", g_game, g_game_args[0] ? L" " : L"", g_game_args);
     STARTUPINFOW si = {.cb = sizeof si};
     PROCESS_INFORMATION pi;
     if (!CreateProcessW(g_game, cmd, NULL, NULL, FALSE, 0, NULL, gamedir, &si, &pi)) {
-        wchar_t msg[512];
-        swprintf(msg, 512, L"Couldn't start %ls (error %lu).", g_game, GetLastError());
+        wchar_t msg[1024];
+        DWORD err = GetLastError();
+        if (err == ERROR_ELEVATION_REQUIRED)
+            swprintf(msg, 1024, L"This game is set to always run as administrator, and Vulkan ignores Clear Skies in such a "
+                                L"game:\n%ls\n\nRight-click it, choose Properties, then Compatibility, and untick \"Run this "
+                                L"program as an administrator\" (look under \"Change settings for all users\" too). Then "
+                                L"press Play again.", g_game);
+        else swprintf(msg, 1024, L"Couldn't start %ls (error %lu).", g_game, err);
         MessageBoxW(owner, msg, APP_TITLE, MB_ICONERROR);
         return 0;
     }
     CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
+    if (g_loaded) g_process = pi.hProcess;
+    else CloseHandle(pi.hProcess);
     return 1;
 }
 
@@ -550,7 +724,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case IDOK:
             read_controls();
             save_ini();
-            if (start_game(w)) DestroyWindow(w);
+            if (start_game(w, 1)) DestroyWindow(w);
             return 0;
         }
         break;
@@ -579,14 +753,23 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     swprintf(g_ini, MAX_PATH, L"%lsclearskies.ini", g_dir);
     load_ini();
 
-    int argc, play = 0;
+    int argc, play = 0, as_admin = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int i = 1; argv && i < argc && wcscmp(argv[i], L"--"); i++) {
+        if (!wcscmp(argv[i], L"--play")) play = 1;
+        else if (!wcscmp(argv[i], L"--as-admin")) as_admin = 1;
+    }
+    HANDLE token;
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+        g_elevated = high_integrity(token);
+        CloseHandle(token);
+    }
+    if (g_elevated && !as_admin && leave_elevated(play)) return 0;
     for (int i = 1; argv && i < argc; i++) {
         if (!wcscmp(argv[i], L"--")) {
             for (i++; i < argc; i++) append_arg(g_game_args, sizeof g_game_args / sizeof g_game_args[0], argv[i]);
             break;
-        } else if (!wcscmp(argv[i], L"--play")) play = 1;
-        else if (!wcscmp(argv[i], L"--preset") && i + 1 < argc) {
+        } else if (!wcscmp(argv[i], L"--preset") && i + 1 < argc) {
             if (preset_row(argv[++i]) < 0) {
                 wchar_t msg[256];
                 swprintf(msg, 256, L"Unknown preset \"%ls\". The names are listed in clearskies.ini.", argv[i]);
@@ -602,7 +785,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
 
     if (play) {
         save_ini();
-        return start_game(NULL) ? 0 : 1;
+        return start_game(NULL, 0) ? 0 : 1;
     }
 
     HDC sdc = GetDC(NULL);
@@ -625,5 +808,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
         TranslateMessage(&m);
         DispatchMessageW(&m);
     }
+    watch_game();
     return 0;
 }

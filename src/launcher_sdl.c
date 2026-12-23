@@ -55,7 +55,7 @@
 
 #define LAYER_NAME "VK_LAYER_CLEARSKIES_savage_wind"
 #define APP_TITLE "Clear Skies"
-#define APP_VERSION "0.3.0"
+#define APP_VERSION "0.3.1"
 #ifdef _WIN32
 #define LAYER_FILE "clearskies_layer.dll"
 #else
@@ -297,6 +297,21 @@ static void prepend_env(const char *name, const char *value, const char *sep) {
     SDL_setenv_unsafe(name, buf, 1);
 }
 
+// clearskies.log, until the layer replaces it with its own (which it does as soon as the game loads it): so a game that
+// never loads the layer leaves a log that says so, not an older run's.
+static void start_log(void) {
+    char p[PATH_CAP + 16];
+    SDL_strlcpy(p, g_ini, sizeof p);
+    char *s = strrchr(p, '/');
+    s = s ? s + 1 : p;
+    SDL_strlcpy(s, "clearskies.log", sizeof p - (size_t)(s - p));
+    static const char text[] =
+        "Clear Skies " APP_VERSION " is starting the game, and the game hasn't loaded Clear Skies yet.\n"
+        "This text is replaced as soon as it does. If it's still here with the game running, Clear Skies is not on and the "
+        "game has its own look: see Troubleshooting in README.md.\n";
+    SDL_SaveFile(p, text, sizeof text - 1);
+}
+
 // The environment that turns the layer on for the game (and only the game: it's this process's own).
 static int layer_env(void) {
     char layer[PATH_CAP], manifest[PATH_CAP];
@@ -327,6 +342,7 @@ static int layer_env(void) {
     SDL_unsetenv_unsafe("APPIMAGE");
     SDL_unsetenv_unsafe("ARGV0");
     SDL_unsetenv_unsafe("OWD");
+    start_log();
     return 1;
 }
 

@@ -4,8 +4,9 @@
 # - appimage: builds the AppImage on Ubuntu 22.04 (glibc 2.35, like Savage Wind) with tools/appimage.sh (shaderc
 #   included), then tests it the way players use it (tests/appimage_test.sh), Savage Wind and TOTK. The AppImage and
 #   pictures of its window are kept as downloads.
-# - windows: builds ClearSkies.exe, the layer and shaderc, checks that shaderc compiles and the window opens, and
-#   makes the zip players download. (No game runs here: Windows play is tested by players.)
+# - windows: builds ClearSkies.exe, the layer and shaderc, checks that shaderc compiles, that the launcher starts a fake
+#   game and says so when that game doesn't load the layer (tests/launcher_test.c), and that the window opens, and makes
+#   the zip players download. (No game runs here: Windows play is tested by players.)
 # - release: for a tag v*, a DRAFT GitHub release with the AppImage and the zip. Nothing is public until it's published.
 name: Linux
 
@@ -109,13 +110,15 @@ jobs:
         shell: pwsh
         run: |
           python -c "import ctypes,sys; d=ctypes.CDLL(r'dist/ClearSkies/libshaderc_shared.dll'); d.shaderc_compiler_initialize.restype=ctypes.c_void_p; d.shaderc_compile_into_spv.restype=ctypes.c_void_p; d.shaderc_compile_into_spv.argtypes=[ctypes.c_void_p,ctypes.c_char_p,ctypes.c_size_t,ctypes.c_int,ctypes.c_char_p,ctypes.c_char_p,ctypes.c_void_p]; d.shaderc_result_get_compilation_status.argtypes=[ctypes.c_void_p]; d.shaderc_result_get_length.argtypes=[ctypes.c_void_p]; d.shaderc_result_get_length.restype=ctypes.c_size_t; c=d.shaderc_compiler_initialize(); src=b'#version 450\nlayout(location=0) out vec4 o; void main(){o=vec4(1);}'; r=d.shaderc_compile_into_spv(c,src,len(src),1,b'x.frag',b'main',None); st=d.shaderc_result_get_compilation_status(r); n=d.shaderc_result_get_length(r); print('status',st,'spir-v bytes',n); sys.exit(st!=0 or n<100)"
+      - name: The launcher starts a fake game, and says so when it doesn't load the layer
+        run: build\launcher_test.exe dist\ClearSkies build\launcher-test
       - name: The window opens (Savage Wind, then TOTK) and pictures of it
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           New-Item -ItemType Directory -Force build/windows-test | Out-Null
           function Shot($name) {
-            $p = Start-Process dist/ClearSkies/ClearSkies.exe -PassThru
+            $p = Start-Process dist/ClearSkies/ClearSkies.exe -ArgumentList "--as-admin" -PassThru  # (GitHub's runners are administrators)
             Start-Sleep 4
             if ($p.HasExited) { throw "ClearSkies.exe closed by itself ($name)" }
             try {  # (a picture only: a runner without a desktop to capture doesn't fail the test)
