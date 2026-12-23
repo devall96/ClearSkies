@@ -166,6 +166,33 @@ static int says(HWND box, const char *text) {
     return 0;
 }
 
+static int gone(HWND box, int ms) {
+    for (int t = 0; t < ms && IsWindow(box); t += 100) Sleep(100);
+    return !IsWindow(box);
+}
+
+// Presses a message's button: "No" when it asks something, else its only one. That one has to be looked up: on Windows
+// it has Cancel's number, and IDOK does nothing. IDOK is sent first there and what it did printed, as the proof.
+static int answer(HWND box) {
+    HWND button = GetDlgItem(box, IDNO);
+    int asks = button != NULL;
+    if (!button) button = FindWindowExA(box, NULL, "Button", NULL);
+    int id = button ? GetDlgCtrlID(button) : 0;
+    char t[64] = "";
+    if (button) GetWindowTextA(button, t, sizeof t);
+    printf("  its button: \"%s\", number %d (IDOK is %d, IDCANCEL %d, IDNO %d)\n", t, id, IDOK, IDCANCEL, IDNO);
+    if (!asks) {
+        PostMessageA(box, WM_COMMAND, IDOK, 0);
+        int closed = gone(box, 3000);
+        printf("  after IDOK: %s\n", closed ? "closed" : "still open after 3 seconds");
+        if (closed) return 1;
+    }
+    PostMessageA(box, WM_COMMAND, (WPARAM)id, (LPARAM)button);
+    int closed = gone(box, 10000);
+    printf("  after its own number: %s\n", closed ? "closed" : "still open after 10 seconds");
+    return closed;
+}
+
 static int press_play(void) {
     HWND w = find("ClearSkiesLauncher", 10000);
     if (w) PostMessageA(w, WM_COMMAND, ID_PLAY, 0);
@@ -320,9 +347,10 @@ int wmain(int argc, wchar_t **argv) {
         h = run(L"-- load");
         box = message(10000);
         check("as administrator, the window: says so first", box && says(box, "running as administrator"));
-        if (box) PostMessageA(box, WM_COMMAND, normal ? IDNO : IDOK, 0);
+        check("... goes away when it's answered", box && answer(box));
         check("... and opens after that", press_play());
         check("... and ends after Play", ended(h, 15000));
+        if (!ended(h, 0)) { TerminateProcess(h, 1); ended(h, 5000); }  // (its message must not pass for the next one's)
         h = run(L"--as-admin -- load");
         check("--as-admin: the window opens without a message", press_play() && !message(0));
         check("... and ends after Play", ended(h, 15000));
