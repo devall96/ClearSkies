@@ -101,7 +101,28 @@ static void make_dir(const char *path) {
     wchar_t p[MAX_PATH + 64];
     if (to_wide(path, p, sizeof p / sizeof p[0])) _wmkdir(p);
 }
+// clearskies.ini, line by line. Notepad can save it as UTF-16, and Windows' own functions (the launcher's) read that too.
+static int g_utf16;
+static FILE *open_ini(const char *path) {
+    FILE *f = open_file(path, "rb");
+    g_utf16 = f && getc(f) == 0xFF && getc(f) == 0xFE;
+    if (!f || g_utf16) return f;
+    fclose(f);
+    return open_file(path, "r");
+}
+static char *ini_line(char *line, int n, FILE *f) {
+    if (!g_utf16) return fgets(line, n, f);
+    int i = 0, lo, hi;
+    while (i < n - 1 && (lo = getc(f)) != EOF && (hi = getc(f)) != EOF) {
+        line[i++] = hi || lo > 126 ? '?' : (char)lo;  // (names and values are plain letters and numbers)
+        if (!hi && lo == '\n') break;
+    }
+    line[i] = 0;
+    return i ? line : NULL;
+}
 #else
+#define open_ini(path) fopen(path, "r")
+#define ini_line(line, n, f) fgets(line, n, f)
 #define open_file(path, mode) fopen(path, mode)
 static void make_dir(const char *path) { mkdir(path, 0755); }
 #endif
@@ -224,10 +245,10 @@ static void load_settings(void) {
     float over[CLARITY_NPARAMS][3];
     int have[CLARITY_NPARAMS] = {0};
     g_preset = find_preset("serfrost");
-    FILE *f = open_file(path, "r");
+    FILE *f = open_ini(path);
     if (!f) LOG("no %s: using Serfrost's preset\n", path);
     char line[512], section[64] = "";
-    while (f && fgets(line, sizeof line, f)) {
+    while (f && ini_line(line, sizeof line, f)) {
         char *s = trim(line);
         char *c = strpbrk(s, ";#");
         if (c) { *c = 0; s = trim(s); }

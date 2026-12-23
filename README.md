@@ -61,7 +61,9 @@ These were taken with Serfrost's preset in a personal, experimental build of Sav
 ## How to install
 
 1. Have a working **[Savage Wind](https://github.com/Revivedx/SavageWindRecomp)** or **TOTK PC recomp** first: set up with your game files, and started at least once. For the smoothest first run, also use **Precompile shaders** in Savage Wind Configuration.
-2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere you can save files (not in Program Files). Its files must stay together. For a new version, unzip it over the old folder: your looks and settings are kept (up to 0.3.0 they were reset).
+2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere you can save files (not in Program Files). Its files must stay together.
+
+   **For a new version:** close the game and Clear Skies, open the zip, and drag the `ClearSkies` folder in it to where your old `ClearSkies` folder is (next to it, not into it). Windows asks: choose **Replace the files in the destination**. Your looks and settings are kept (up to 0.3.0 they were reset).
 3. Run **ClearSkies.exe** (normally, not as administrator), choose a look, choose **Savage Wind** or **TOTK**, click **Browse** to find the game's `.exe`, and press **Play**.
 
 From then on, start the game with ClearSkies.exe whenever you want Clarity. To change the look, pick another preset and press Play again: the game needs a restart to switch.
@@ -192,6 +194,8 @@ With HDR on you also see `Clarity compiled for HDR` and `Clarity replaces Savage
 | The log says the game **hasn't loaded Clear Skies yet**, or there's no log | With the game running, Clear Skies isn't on. Start the game from ClearSkies.exe, not as administrator, keep all of Clear Skies' files together in a folder you can save files in, and check that your antivirus hasn't removed `clearskies_layer.dll`. |
 | Windows says **Smart App Control** blocked Clear Skies | Clear Skies isn't signed, so Smart App Control may refuse to run it, and it has no exception for a single program. As long as it blocks Clear Skies, Clear Skies can't run on that PC. |
 | Your looks or settings were reset by an update to 0.3.0 or older | That was a mistake in those downloads, and what was reset can't be brought back unless you have a copy of the old folder (its `clearskies.ini` goes back in). Choose your look and game once more: from 0.3.1 on, updates keep them. |
+| After an update, your settings look reset, or nothing changed | Look for a `ClearSkies` folder **inside** your `ClearSkies` folder: then the update went one folder too deep. The old version still starts from its old place, and the new one inside has settings of its own. Move everything from the inner folder into the outer one, choose **Replace the files in the destination**, and delete the empty inner folder. If the inner one has a `clearskies.ini`, leave that file out: yours is in the outer folder. (Right-click `ClearSkies.exe`, **Properties**, **Details** shows its version.) |
+| Clear Skies says it **can't save your choices** | Its folder is one where programs can't save files, like Program Files, or `clearskies.ini` is read-only. Your choices still count until you close Clear Skies. To keep them, move the whole `ClearSkies` folder somewhere else, like Documents. Until then the log is in `%TEMP%\ClearSkies`. |
 | One wrong-looking frame right after switching HDR or frame generation | For a moment Clear Skies can't tell yet which picture Savage Wind is about to show. The next frame is right. |
 | `failed to compile` | A value in `clearskies.ini` can't be used. The message says which. Remove that line. |
 | Loaded, but never `Clarity replaces` | Your Savage Wind builds that shader differently. Please [report it](https://github.com/devall96/ClearSkies/issues) with the log. |

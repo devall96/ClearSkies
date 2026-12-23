@@ -144,7 +144,13 @@ jobs:
           Remove-Item dist/ClearSkies/clearskies.log, dist/ClearSkies/clearskies.ini -ErrorAction SilentlyContinue
           if (-not (Test-Path dist/ClearSkies/clearskies-default.ini)) { throw "clearskies-default.ini is missing" }
           Compress-Archive -Path dist/ClearSkies -DestinationPath "dist/ClearSkies-$v.zip"
-          Get-ChildItem dist/ClearSkies | Format-Table Name, Length -AutoSize
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead("$PWD/dist/ClearSkies-$v.zip")
+          $names = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+          $zip.Dispose()
+          $names
+          if ($names -contains 'ClearSkies/clearskies.ini') { throw "the zip has a clearskies.ini: updating would reset players' settings" }
+          if ($names -notcontains 'ClearSkies/clearskies-default.ini') { throw "the zip has no clearskies-default.ini" }
       - uses: actions/upload-artifact@v4
         with:
           name: ClearSkies-Windows

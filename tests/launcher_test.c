@@ -86,6 +86,7 @@ static int fake_game(const wchar_t *self, int argc, wchar_t **argv) {  // savage
             WideCharToMultiByte(CP_UTF8, 0, argv[i], -1, u, sizeof u, NULL, NULL);
             fprintf(f, "[%s]", u);
         }
+        fprintf(f, "\n%d arguments, the last is %ls\n", argc - 1, argc > 1 ? argv[argc - 1] : L"");
         fclose(f);
     }
     Sleep(argc > 2 ? (DWORD)_wtoi(argv[2]) : 0);
@@ -199,11 +200,21 @@ static int press_play(void) {
     return w != NULL;
 }
 
-static int copy(const wchar_t *from, const wchar_t *name) {
+// Every file of the download, whatever is in it: as an update unzipped over the old folder
+static int copy_download(const wchar_t *from) {
     wchar_t a[MAX_PATH * 2], b[MAX_PATH * 2];
-    swprintf(a, MAX_PATH * 2, L"%ls\\%ls", from, name);
-    swprintf(b, MAX_PATH * 2, L"%ls\\%ls", g_cs, name);
-    return CopyFileW(a, b, FALSE);
+    WIN32_FIND_DATAW d;
+    swprintf(a, MAX_PATH * 2, L"%ls\\*", from);
+    HANDLE f = FindFirstFileW(a, &d);
+    int ok = f != INVALID_HANDLE_VALUE;
+    while (ok) {
+        swprintf(a, MAX_PATH * 2, L"%ls\\%ls", from, d.cFileName);
+        swprintf(b, MAX_PATH * 2, L"%ls\\%ls", g_cs, d.cFileName);
+        if (!(d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !CopyFileW(a, b, FALSE)) ok = 0;
+        if (ok && !FindNextFileW(f, &d)) break;
+    }
+    if (f != INVALID_HANDLE_VALUE) FindClose(f);
+    return ok;
 }
 
 // Clear Skies as the download has it, and the fake game, in this folder
@@ -216,13 +227,12 @@ static int set_up(const wchar_t *from, const wchar_t *self, const wchar_t *work)
     swprintf(g_ini, MAX_PATH, L"%.220ls\\clearskies.ini", g_cs);
     swprintf(g_game, MAX_PATH, L"%.200ls\\savagewind.exe", work);
     swprintf(g_note, MAX_PATH + 8, L"%ls.txt", g_game);
-    if (!copy(from, L"ClearSkies.exe") || !copy(from, L"clearskies_layer.dll") || !copy(from, L"VkLayer_clearskies.json") ||
-        !copy(from, L"clearskies-default.ini") || !CopyFileW(self, g_game, FALSE)) {
+    if (!copy_download(from) || !CopyFileW(self, g_game, FALSE)) {
         printf("can't copy Clear Skies\n");
         return 0;
     }
     swprintf(p, MAX_PATH + 64, L"%ls\\libshaderc_shared.dll", g_cs);  // (only its being there is looked at)
-    write_file(p, "");
+    if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) write_file(p, "");
     SetEnvironmentVariableW(L"SAVAGEWIND_DATA_ROOT", work);  // (no question about a game that isn't set up)
     return 1;
 }
@@ -260,10 +270,13 @@ int wmain(int argc, wchar_t **argv) {
           ended(h, 20000) && strstr(game_note(), "[a b][C:\\my dir\\][say \"hi\"][][C:\\x\\][q\\\"][last]"));
     static wchar_t many[12000];
     wcscpy(many, L"--as-admin --play -- noload 0");
-    for (size_t n = wcslen(many); n < 11000; n += 11) wcscpy(many + n, L" 0123456789");
+    int count = 3;  // (noload, 0 and end)
+    for (size_t n = wcslen(many); n < 11000; n += 11, count++) wcscpy(many + n, L" 0123456789");
     wcscat(many, L" end");
+    char all[64];
+    snprintf(all, sizeof all, "\n%d arguments, the last is end\n", count);
     h = run(many);
-    check("... many of them too", ended(h, 20000) && strstr(game_note(), "[0123456789]"));
+    check("... many of them too, to the last one", ended(h, 20000) && strstr(game_note(), all));
 
     // A folder with a name no single code page has: Russian and Japanese
     wchar_t home[MAX_PATH];
@@ -283,6 +296,54 @@ int wmain(int argc, wchar_t **argv) {
     h = start(L"--as-admin --play -- load");
     check("... and the game's place is remembered", ended(h, 20000) && strstr(game_note(), "loaded=1"));
     if (!set_up(argv[1], self, home)) return 1;
+
+    // A folder name that looks like an escaped letter (the game in it, and only there where this checks)
+    swprintf(p, MAX_PATH, L"%.200ls\\100%%u0041bc", home);
+    CreateDirectoryW(p, NULL);
+    swprintf(g_game, MAX_PATH, L"%.200ls\\savagewind.exe", p);
+    swprintf(g_note, MAX_PATH + 8, L"%ls.txt", g_game);
+    CopyFileW(self, g_game, FALSE);
+    h = run(L"--as-admin --play -- noload");
+    ended(h, 20000);
+    game_note();
+    h = start(L"--as-admin --play -- noload");
+    check("a folder with %u0041 in its name: the game's place is remembered", ended(h, 20000) && strstr(game_note(), "layer_on=1"));
+    DeleteFileW(g_ini);
+    WritePrivateProfileStringW(L"launcher", L"game", g_game, g_ini);  // (as 0.3.0 saved it)
+    h = start(L"--as-admin --play -- noload");
+    check("... and read from an older version's settings", ended(h, 20000) && strstr(game_note(), "layer_on=1"));
+    if (!set_up(argv[1], self, home)) return 1;
+
+    // clearskies.ini saved as UTF-16
+    const wchar_t *text = L"\xfeff[clarity]\r\npreset = cobalt\r\nbloomFactor = 0.25\r\n";
+    FILE *u = _wfopen(g_ini, L"wb");
+    if (u) { fwrite(text, 2, wcslen(text), u); fclose(u); }
+    h = run(L"--as-admin --play -- load");
+    check("clearskies.ini saved as UTF-16: the layer reads it too", ended(h, 20000) && strstr(game_note(), "loaded=1") &&
+          strstr(read_file(g_log), "preset: cobalt") && strstr(g_text, "with settings changed"));
+
+    // Settings that can't be saved: the choice counts for this start, and only the window says something
+    wchar_t kept[MAX_PATH + 32], temp[MAX_PATH];
+    wcscpy(kept, g_log);
+    GetTempPathW(MAX_PATH, temp);
+    swprintf(temp + wcslen(temp), 32, L"ClearSkies\\clearskies.log");
+    write_file(g_ini, "[clarity]\r\npreset = filmic\r\nbloomFactor = 0.25\r\n");
+    SetFileAttributesW(g_ini, FILE_ATTRIBUTE_READONLY);
+    h = run(L"--as-admin --preset bruz --play -- load");
+    check("settings can't be saved, --play: starts without asking", ended(h, 20000) && strstr(game_note(), "loaded=1"));
+    wcscpy(g_log, temp);
+    check("... with the chosen look and the other settings", strstr(read_file(g_log), "preset: bruz") && strstr(g_text, "with settings changed"));
+    wcscpy(g_log, kept);
+    h = run(L"--as-admin --preset cobalt -- load 1000");
+    int pressed = press_play();
+    box = message(10000);
+    check("settings can't be saved, the window: says so after Play", pressed && box && says(box, "can't save your choices") && answer(box));
+    check("... and starts the game", ended(h, 15000) && strstr(game_note(), "loaded=1"));
+    wcscpy(g_log, temp);
+    check("... with the chosen look", strstr(read_file(g_log), "preset: cobalt") != NULL);
+    wcscpy(g_log, kept);
+    check("... and the saved settings are as they were", setting(L"clarity", L"preset", L"filmic"));
+    SetFileAttributesW(g_ini, FILE_ATTRIBUTE_NORMAL);
 
     h = run(L"--as-admin --play -- load");
     check("--play: ends by itself", ended(h, 20000));

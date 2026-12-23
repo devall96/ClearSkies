@@ -70,8 +70,9 @@ static void first_ini(void) {
 }
 
 // A game's path in clearskies.ini. Windows writes the file in the PC's code page and puts ? for letters that one doesn't
-// have (a Japanese folder on a Western Windows), so a path with such letters is saved with each as %uXXXX.
-#define SAVED_PATH (MAX_PATH * 6)
+// have (a Japanese folder on a Western Windows), so a path with such letters is saved with each as |XXXX, its number in
+// hex. No file or folder name can have a | in it, so every other path means just what it says.
+#define SAVED_PATH (MAX_PATH * 5)
 
 static void save_path(const wchar_t *key, const wchar_t *path) {
     wchar_t v[SAVED_PATH];
@@ -79,8 +80,8 @@ static void save_path(const wchar_t *key, const wchar_t *path) {
     char ansi[MAX_PATH * 4];
     if (GetACP() != CP_UTF8) WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, path, -1, ansi, sizeof ansi, NULL, &lost);
     size_t n = 0;
-    for (const wchar_t *c = path; *c && n + 7 < SAVED_PATH; c++) {
-        if (lost && *c > 126) n += (size_t)swprintf(v + n, SAVED_PATH - n, L"%%u%04X", (unsigned)*c);
+    for (const wchar_t *c = path; *c && n + 6 < SAVED_PATH; c++) {
+        if (lost && *c > 126) n += (size_t)swprintf(v + n, SAVED_PATH - n, L"|%04X", (unsigned)*c);
         else v[n++] = *c;
     }
     v[n] = 0;
@@ -93,15 +94,24 @@ static void load_path(const wchar_t *key, wchar_t *path) {  // (path: MAX_PATH; 
     if (!v[0]) return;
     size_t n = 0;
     for (const wchar_t *c = v; *c && n < MAX_PATH - 1; n++) {
-        int hex = c[0] == L'%' && c[1] == L'u';
-        for (int i = 2; hex && i < 6; i++) hex = c[i] < 127 && iswxdigit(c[i]);
+        int hex = c[0] == L'|';
+        for (int i = 1; hex && i < 5; i++) hex = c[i] < 127 && iswxdigit(c[i]);
         if (hex) {
-            wchar_t digits[5] = {c[2], c[3], c[4], c[5], 0};
+            wchar_t digits[5] = {c[1], c[2], c[3], c[4], 0};
             path[n] = (wchar_t)wcstoul(digits, NULL, 16);
-            c += 6;
+            c += 5;
         } else path[n] = *c++;
     }
     path[n] = 0;
+}
+
+static void load_preset(wchar_t *preset) {  // (preset: 64; left alone when the setting is empty)
+    wchar_t v[MAX_PATH];
+    GetPrivateProfileStringW(L"clarity", L"preset", L"serfrost", v, MAX_PATH, g_ini);
+    wchar_t *c = wcspbrk(v, L";#");
+    if (c) *c = 0;
+    for (size_t n = wcslen(v); n && (v[n - 1] == L' ' || v[n - 1] == L'\t'); n--) v[n - 1] = 0;
+    if (v[0]) wcsncpy(preset, v, 63);
 }
 
 static void load_ini(void) {
@@ -109,18 +119,59 @@ static void load_ini(void) {
     for (int i = 0; i < G_COUNT; i++) load_path(k_games[i].key, g_paths[i]);
     GetPrivateProfileStringW(L"launcher", L"play", L"", v, MAX_PATH, g_ini);
     g_which = !_wcsicmp(v, k_games[G_TOTK].id) ? G_TOTK : G_SW;
-    GetPrivateProfileStringW(L"clarity", L"preset", L"serfrost", v, MAX_PATH, g_ini);
-    wchar_t *c = wcspbrk(v, L";#");
-    if (c) *c = 0;
-    for (size_t n = wcslen(v); n && (v[n - 1] == L' ' || v[n - 1] == L'\t'); n--) v[n - 1] = 0;
-    if (v[0]) wcsncpy(g_preset, v, 63);
+    load_preset(g_preset);
 }
 
-static void save_ini(void) {
+static int write_ini(void) {  // 0: they aren't in the file afterwards (it, or its folder, can't be written)
     WritePrivateProfileStringW(L"clarity", L"preset", g_preset, g_ini);
     for (int i = 0; i < G_COUNT; i++)
         if (i == G_SW || g_paths[i][0]) save_path(k_games[i].key, g_paths[i]);
     WritePrivateProfileStringW(L"launcher", L"play", k_games[g_which].id, g_ini);
+
+    wchar_t preset[64] = L"", play[64];
+    load_preset(preset);
+    GetPrivateProfileStringW(L"launcher", L"play", L"", play, 64, g_ini);
+    int same = !wcscmp(preset, g_preset) && !wcscmp(play, k_games[g_which].id);
+    for (int i = 0; i < G_COUNT; i++) {
+        wchar_t path[MAX_PATH] = L"";
+        load_path(k_games[i].key, path);
+        same = same && !wcscmp(path, g_paths[i]);
+    }
+    return same;
+}
+
+// Saves the choices. Where that isn't possible (Program Files, a read-only clearskies.ini), a copy of the settings in the
+// temp folder has them for as long as this Clear Skies is open, so that the game still starts with the look that was
+// chosen, and a message says so once. quiet (--play) shows none: start_log puts it in the log.
+static int g_unsaved;
+
+static void save_ini(HWND owner, int quiet) {
+    if (write_ini() || g_unsaved) return;
+    g_unsaved = 1;
+    wchar_t old[MAX_PATH], temp[MAX_PATH], def[MAX_PATH];
+    wcscpy(old, g_ini);
+    DWORD n = GetTempPathW(MAX_PATH, temp);
+    int kept = 0;
+    if (n && n < MAX_PATH - 32) {
+        wcscat(temp, L"ClearSkies");
+        CreateDirectoryW(temp, NULL);
+        wcscat(temp, L"\\clearskies.ini");
+        swprintf(def, MAX_PATH, L"%lsclearskies-default.ini", g_dir);
+        SetFileAttributesW(temp, FILE_ATTRIBUTE_NORMAL);
+        if (!CopyFileW(old, temp, FALSE) && !CopyFileW(def, temp, FALSE)) DeleteFileW(temp);  // (not an older run's)
+        SetFileAttributesW(temp, FILE_ATTRIBUTE_NORMAL);
+        wcscpy(g_ini, temp);
+        kept = write_ini();
+        if (!kept) wcscpy(g_ini, old);
+    }
+    if (quiet) return;
+    wchar_t msg[1024];
+    swprintf(msg, 1024, L"Clear Skies can't save your choices in its folder:\n%ls\n\n%ls\n\nTo keep them, close Clear Skies "
+                        L"and move its whole folder to a place where you can save files, like Documents (Program Files "
+                        L"isn't one). If it's there already, check that clearskies.ini isn't read-only.",
+             g_dir, kept ? L"They count until you close Clear Skies, and are gone after that."
+                         : L"The game will start with what was saved before.");
+    MessageBoxW(owner, msg, APP_TITLE, MB_ICONWARNING | MB_SETFOREGROUND);
 }
 
 // Which game a program is, from its file name: TOTK's has "totk" in it; anything else is taken for Savage Wind.
@@ -260,7 +311,9 @@ static int leave_elevated(int quiet) {
 // never loads the layer leaves a log that says so, not an older run's.
 static void start_log(void) {
     wchar_t path[MAX_PATH];
-    swprintf(path, MAX_PATH, L"%lsclearskies.log", g_dir);
+    wcscpy(path, g_ini);  // (next to the settings, as the layer does it)
+    wchar_t *s = wcsrchr(path, L'\\');
+    swprintf(s ? s + 1 : path, 16, L"clearskies.log");
     FILE *f = _wfopen(path, L"w");
     if (!f) return;
     fprintf(f, "Clear Skies %ls is starting the game, and the game hasn't loaded Clear Skies yet.\n"
@@ -269,6 +322,9 @@ static void start_log(void) {
     if (g_elevated)
         fprintf(f, "\nThe reason: Clear Skies was run as administrator, so the game was too, and Vulkan ignores Clear Skies "
                    "in such a game.\n%ls\n", g_elevated_why);
+    if (g_unsaved)
+        fprintf(f, "\nClear Skies can't save choices in its own folder: move it to a place where you can save files, or check "
+                   "that clearskies.ini isn't read-only.\n");
     fclose(f);
 }
 
@@ -770,7 +826,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         case ID_EDIT:
             read_controls();
-            save_ini();
+            save_ini(w, 0);
             ShellExecuteW(w, L"open", L"notepad.exe", g_ini, NULL, SW_SHOWNORMAL);
             return 0;
         case ID_LICENSES:
@@ -779,7 +835,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         case ID_PLAY:
         case IDOK:
             read_controls();
-            save_ini();
+            save_ini(w, 0);
             if (start_game(w, 1)) DestroyWindow(w);
             return 0;
         }
@@ -863,7 +919,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     guess_game();
 
     if (play) {
-        save_ini();
+        save_ini(NULL, 1);
         return start_game(NULL, 0) ? 0 : 1;
     }
 

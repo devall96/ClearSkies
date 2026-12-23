@@ -33,4 +33,5 @@ foreach ($f in 'VkLayer_clearskies.json', 'LICENSE', 'LICENSES.txt', 'README.md'
 # (never as clearskies.ini: unzipped over an older Clear Skies that would replace the player's settings. The launcher makes
 # clearskies.ini from it on the first start.)
 Copy-Item "$root\clearskies.ini" "$root\dist\ClearSkies\clearskies-default.ini" -Force
+Remove-Item "$root\dist\ClearSkies\clearskies.ini", "$root\dist\ClearSkies\clearskies.log" -Force -ErrorAction SilentlyContinue  # (an older build's, or from starting it there)
 Get-ChildItem "$root\dist\ClearSkies" | Format-Table Name, Length -AutoSize

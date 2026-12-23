@@ -8,8 +8,11 @@
   AppImage was never affected: its settings are in `~/.config/ClearSkies`.)
 - **Windows: folder names with letters outside the PC's own code page** (a Russian or Japanese folder name on a Western
   Windows, for example). The game loaded Clear Skies, but the layer couldn't open its settings or its log there and used
-  Serfrost, and the game's saved place was lost. Paths now stay Unicode everywhere. Such letters are saved as `%uXXXX`
-  in `clearskies.ini`.
+  Serfrost, and the game's saved place was lost. Paths now stay Unicode everywhere. Such letters are saved as `|XXXX`
+  in `clearskies.ini`. A `clearskies.ini` saved as UTF-16 works now too (the layer used Serfrost).
+- **Windows: choices that can't be saved** (Clear Skies in Program Files, a read-only `clearskies.ini`) were dropped
+  without a word, and the game started with the old look. Now they count until Clear Skies is closed, and a message says
+  what to do. With `--play` there's no message, only a line in the log, which is then in `%TEMP%\ClearSkies`.
 - **Windows: the game's arguments (after `--`) reach it exactly as given,** also with quotes in them, with a backslash at
   the end, and empty ones. A command line too long for Windows is refused with a message instead of being cut off.
 - **Windows: running Clear Skies as administrator no longer silently does nothing.** A game started that way runs as
