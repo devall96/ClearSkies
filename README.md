@@ -59,8 +59,8 @@ These were taken with Serfrost's preset in a personal, experimental build of Sav
 ## How to install
 
 1. Have a working **[Savage Wind](https://github.com/Revivedx/SavageWindRecomp)** or **TOTK PC recomp** first: set up with your game files, and started at least once. For the smoothest first run, also use **Precompile shaders** in Savage Wind Configuration.
-2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere. Its files must stay together.
-3. Run **ClearSkies.exe**, choose a look, choose **Savage Wind** or **TOTK**, click **Browse** to find the game's `.exe`, and press **Play**.
+2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere you can save files (not in Program Files). Its files must stay together.
+3. Run **ClearSkies.exe** (normally, not as administrator), choose a look, choose **Savage Wind** or **TOTK**, click **Browse** to find the game's `.exe`, and press **Play**.
 
 From then on, start the game with ClearSkies.exe whenever you want Clarity. To change the look, pick another preset and press Play again: the game needs a restart to switch.
 
@@ -71,6 +71,7 @@ From then on, start the game with ClearSkies.exe whenever you want Clarity. To c
 | `ClearSkies.exe --play` | Start straight away with the saved preset |
 | `ClearSkies.exe --preset filmic --play` | Choose a preset (it's saved) and start |
 | `ClearSkies.exe --game "D:\Savage Wind\savagewind.exe"` | Choose the game (a file name with "totk" in it is taken for TOTK) |
+| `ClearSkies.exe --as-admin` | When run as administrator: carry on without offering to restart (the game keeps its own look) |
 | `ClearSkies.exe -- --config` | Anything after `--` goes to the game |
 
 **Uninstalling:** delete the `ClearSkies` folder. Nothing else was changed.
@@ -100,7 +101,7 @@ From then on, open Clear Skies whenever you want Clarity. Your choices are saved
 **Steam and Steam Deck:** add the **Savage Wind** AppImage to Steam as a non-Steam game (native, without Proton), then set its launch options to:
 
 ```
-/home/deck/Applications/ClearSkies-0.3.0-x86_64.AppImage %command%
+/home/deck/Applications/ClearSkies-0.3.1-x86_64.AppImage %command%
 ```
 
 Use the path where you keep Clear Skies. The game then starts with your saved preset. To change it, open Clear Skies in Desktop Mode, pick another look and close the window (or run it with `--preset <name> --no-play`).
@@ -178,7 +179,10 @@ With HDR on in Savage Wind 0.6 you may also see `Clarity replaces Savage Wind's 
 | What you see | What it means |
 | --- | --- |
 | Savage Wind opens its setup screen | That copy of Savage Wind isn't set up yet. Finish its setup, then use Clear Skies. |
-| No log, or no `loaded into` line | The layer didn't load. Start the game from ClearSkies.exe and keep all of Clear Skies' files together. |
+| The game looks as if you'd started it without Clear Skies | Look at `clearskies.log` first: it says whether the game loaded Clear Skies. The next rows say what to do. |
+| Clear Skies says it's **running as administrator** | Let it restart without. Windows starts the game with the same rights as Clear Skies, and Vulkan ignores add-ons like this one in a program that runs as administrator, so the game would keep its own look. If it always opens as administrator: right-click `ClearSkies.exe`, choose **Properties**, then **Compatibility**, and untick **Run this program as an administrator**. |
+| Clear Skies says the **game** is set to run as administrator | The same setting, on `savagewind.exe`: untick it there (look under **Change settings for all users** too). |
+| The log says the game **hasn't loaded Clear Skies yet**, or there's no log | With the game running, Clear Skies isn't on. Start the game from ClearSkies.exe, not as administrator, keep all of Clear Skies' files together in a folder you can save files in, and check that your antivirus hasn't removed `clearskies_layer.dll`. |
 | `failed to compile` | A value in `clearskies.ini` can't be used. The message says which. Remove that line. |
 | Loaded, but never `Clarity replaces` | Your Savage Wind builds that shader differently. Please [report it](https://github.com/devall96/ClearSkies/issues) with the log. |
 | Stutters the first time you see places | That's Savage Wind compiling shaders. Run **Precompile shaders** in Savage Wind Configuration. |
@@ -225,6 +229,12 @@ This writes the mod to `dist\ClearSkies`. To test the layer on your own GPU agai
 powershell -ExecutionPolicy Bypass -File tests\run_tests.ps1 -SavageWind "C:\Games\Savage Wind"
 ```
 
+To test ClearSkies.exe itself, with a fake game (no graphics card needed; it opens and closes the window by itself):
+
+```bash
+build\launcher_test.exe dist\ClearSkies build\launcher-test
+```
+
 **The Linux AppImage** is built on Ubuntu 22.04 (glibc 2.35, like Savage Wind's), as GitHub's check does: install the packages listed in the `appimage` job of `.github/workflows/linux.yml`, then run the build. It downloads SDL 3.4.16, appimagetool and the AppImage runtime (each checked against its SHA-256) and writes `dist/ClearSkies-<version>-x86_64.AppImage`. The second command tests it the way players use it, with a fake game standing in for Savage Wind:
 
 ```bash
@@ -259,6 +269,7 @@ tests/run_tests.sh squashfs-root/usr/lib
 | `src/launcher_sdl.c` | The Linux launcher window (in the AppImage), drawn with SDL3 like ClearSkies.exe |
 | `tools/appimage.sh`, `tools/linux/` | Build the Linux AppImage |
 | `tests/appimage_test.sh` | Tests the AppImage: command line, window, every preset, and Play with a fake game |
+| `tests/launcher_test.c` | Tests ClearSkies.exe with a fake game: the log, the messages, and running as administrator |
 | `src/clearskies.sh` | A launcher script for the command line, with `build.sh` |
 | `build.sh`, `tests/run_tests.sh` | The Linux layer's build and test |
 | `tools/gen_presets.py` | Generates `cemu_presets.h` and `clearskies.ini` from `third_party/cemu` |

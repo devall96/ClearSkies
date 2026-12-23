@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.1 (2026-12-23)
+
+- **Windows: running Clear Skies as administrator no longer silently does nothing.** A game started that way runs as
+  administrator too, and the Vulkan loader ignores the variables that turn Clear Skies on in such a program, so the
+  game kept its own look and no log was written. Clear Skies now notices and offers to restart itself without
+  administrator rights. With `--play` (shortcuts, Steam) it restarts without asking. Where that isn't possible (the
+  built-in Administrator account, User Account Control turned off) it says so, and `--play` starts the game anyway and
+  puts the reason in the log. `--as-admin` skips all of this.
+- **Windows: a game that's set to always run as administrator** now gets a message that says so and where to turn it
+  off, instead of "error 740".
+- **Clear Skies says when the game didn't load it.** `clearskies.log` now starts out saying that the game hasn't loaded
+  Clear Skies yet, and is replaced as soon as it does, so an older run's log can't be mistaken for this one's (Windows
+  and Linux). On Windows, after Play in the window, Clear Skies also shows a message when the game has closed without
+  ever loading it. Nothing comes up while the game runs.
+- Checked against Savage Wind 0.7.2 (0.7.2-beta.1) by reading its source: its tone-mapping shaders, how it opens Vulkan
+  and how it restarts itself still fit Clear Skies, so nothing had to change for it.
+- `tests/launcher_test.c` tests ClearSkies.exe with a fake game, also in GitHub's Windows check.
+
 ## 0.3.0 (2026-12-06)
 
 🎉 **Full HDR, and the TOTK PC recomp is supported!** Clarity now shines in real HDR in both games, and Clear Skies
