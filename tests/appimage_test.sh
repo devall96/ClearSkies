@@ -12,6 +12,10 @@ APP=$(readlink -f "$1")
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 WORK=$ROOT/build/appimage-test
 rm -rf "$WORK" && mkdir -p "$WORK/home" "$WORK/sw-data/extracted/romfs"
+# Nothing may open on a desktop: an error box there would wait for a click. (Without WAYLAND_DISPLAY, zenity still finds
+# the desktop's wayland-0 in XDG_RUNTIME_DIR.)
+unset DISPLAY WAYLAND_DISPLAY
+mkdir -m 700 "$WORK/run" && export XDG_RUNTIME_DIR="$WORK/run"
 cc -O2 -o "$WORK/layer_test" "$ROOT/tests/layer_test.c" -ldl
 cp "$ROOT/tests/fake_savage_wind.sh" "$WORK/" && chmod +x "$WORK/fake_savage_wind.sh"
 export HOME="$WORK/home" APPIMAGE_EXTRACT_AND_RUN=1 SAVAGEWIND_DATA_ROOT="$WORK/sw-data"
