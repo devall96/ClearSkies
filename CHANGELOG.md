@@ -2,10 +2,21 @@
 
 ## 0.3.1 (2026-12-23)
 
+- **Windows: an update no longer resets your settings.** The downloads up to 0.3.0 had a `clearskies.ini` in them, so
+  unzipping one over the old folder replaced yours (the chosen look, each game's place, changed settings). The download
+  now has `clearskies-default.ini` instead, and Clear Skies makes `clearskies.ini` from it when there is none. (The
+  AppImage was never affected: its settings are in `~/.config/ClearSkies`.)
+- **Windows: folder names with letters outside the PC's own code page** (a Russian or Japanese folder name on a Western
+  Windows, for example). The game loaded Clear Skies, but the layer couldn't open its settings or its log there and used
+  Serfrost, and the game's saved place was lost. Paths now stay Unicode everywhere. Such letters are saved as `%uXXXX`
+  in `clearskies.ini`.
+- **Windows: the game's arguments (after `--`) reach it exactly as given,** also with quotes in them, with a backslash at
+  the end, and empty ones. A command line too long for Windows is refused with a message instead of being cut off.
 - **Windows: running Clear Skies as administrator no longer silently does nothing.** A game started that way runs as
   administrator too, and the Vulkan loader ignores the variables that turn Clear Skies on in such a program, so the
   game kept its own look and no log was written. Clear Skies now notices and offers to restart itself without
-  administrator rights. With `--play` (shortcuts, Steam) it restarts without asking. Where that isn't possible (the
+  administrator rights. With `--play` (shortcuts, Steam) it restarts without asking. (With more than about 1000
+  characters of arguments Windows can't restart it that way, and it says that.) Where that isn't possible (the
   built-in Administrator account, User Account Control turned off) it says so, and `--play` starts the game anyway and
   puts the reason in the log. `--as-admin` skips all of this.
 - **Windows: a game that's set to always run as administrator** now gets a message that says so and where to turn it
@@ -13,20 +24,25 @@
 - **Clear Skies says when the game didn't load it.** `clearskies.log` now starts out saying that the game hasn't loaded
   Clear Skies yet, and is replaced as soon as it does, so an older run's log can't be mistaken for this one's (Windows
   and Linux). On Windows, after Play in the window, Clear Skies also shows a message when the game has closed without
-  ever loading it. Nothing comes up while the game runs.
+  ever loading it (not with `--play`, not as administrator, and not when the game ran for less than 30 seconds).
+  Nothing comes up while the game runs.
 - **Savage Wind 0.7.2 without HDR: the presets were too bright with Video > Bloom at anything but 0 or 100%.** Savage
   Wind now draws its SDR picture with its HDR tone-mapping shader there, and Clear Skies put Clarity's HDR version in
   its place, so highlights came out too bright and clipped. The same happened with its tone mapper off (0.7.1 too), and
   in HDR with frame generation, where Savage Wind shows its SDR picture. Clear Skies now goes by what Savage Wind
   draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Windows and Linux. (The Bloom
-  strength itself has no effect while a preset is on: Clarity uses its own. Bloom at 0 still turns it off.) Checked in
-  Savage Wind 0.7.2-beta.1 in SDR on Linux, with two presets: at Bloom 50% the sky was about 10 to 14% brighter than at
-  100% with 0.3.0, and within 1% with 0.3.1. Not checked in the game in HDR or on Windows.
+  strength itself has no effect while a preset is on: Clarity uses its own. Bloom at 0 still turns it off.) At
+  Bloom 50% the sky was about 10 to 14% brighter than at 100% with 0.3.0, and within 1% with 0.3.1 (Savage Wind
+  0.7.2-beta.1 on Linux, two presets).
+- Known: right after switching HDR or frame generation while playing, one frame can come out with the wrong brightness.
 - Otherwise Savage Wind 0.7.2 (0.7.2-beta.1) needed no change, from reading its source: its tone-mapping shaders, how it
   opens Vulkan and how it restarts itself still fit Clear Skies.
 - `tests/render_test.c` draws with every preset on a software GPU and compares the pictures: SDR with either of Savage
   Wind's shaders, HDR, and HDR with frame generation (part of `tests/run_tests.sh`).
-- `tests/launcher_test.c` tests ClearSkies.exe with a fake game, also in GitHub's Windows check.
+- `tests/launcher_test.c` tests ClearSkies.exe with a fake game, also in GitHub's Windows check (whose machines run as
+  administrator, so the checks for a normal start only run on a PC).
+- The README and the website now say what HDR settings still count with a preset on, and that nobody has tried a Steam
+  Deck yet.
 
 ## 0.3.0 (2026-12-06)
 

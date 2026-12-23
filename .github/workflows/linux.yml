@@ -6,7 +6,9 @@
 #   pictures of its window are kept as downloads.
 # - windows: builds ClearSkies.exe, the layer and shaderc, checks that shaderc compiles, that the launcher starts a fake
 #   game and says so when that game doesn't load the layer (tests/launcher_test.c), and that the window opens, and makes
-#   the zip players download. (No game runs here: Windows play is tested by players.)
+#   the zip players download. (No game runs here: Windows play is tested by players. GitHub's Windows runners are
+#   administrators, so of launcher_test only the administrator half runs here: the other half, with the window's Play and
+#   the "never loaded" message, needs a run on a PC without administrator rights.)
 # - release: for a tag v*, a DRAFT GitHub release with the AppImage and the zip. Nothing is public until it's published.
 name: Linux
 
@@ -138,7 +140,9 @@ jobs:
         shell: pwsh
         run: |
           $v = (Select-String -Path src/launcher.c -Pattern 'APP_VERSION L"([^"]+)"').Matches[0].Groups[1].Value
-          Remove-Item dist/ClearSkies/clearskies.log -ErrorAction SilentlyContinue
+          # (what the window test left; clearskies.ini must never be in the zip: it would replace players' settings)
+          Remove-Item dist/ClearSkies/clearskies.log, dist/ClearSkies/clearskies.ini -ErrorAction SilentlyContinue
+          if (-not (Test-Path dist/ClearSkies/clearskies-default.ini)) { throw "clearskies-default.ini is missing" }
           Compress-Archive -Path dist/ClearSkies -DestinationPath "dist/ClearSkies-$v.zip"
           Get-ChildItem dist/ClearSkies | Format-Table Name, Length -AutoSize
       - uses: actions/upload-artifact@v4

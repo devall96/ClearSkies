@@ -256,7 +256,7 @@
       .gallery figure.wide { grid-column: span 2; grid-row: auto; }
     }
     @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
-    /* 0.3.0: the big news */
+    /* the big news */
     .news {
       position: relative; overflow: hidden; margin: -34px 0 34px; padding: 26px 28px;
       border-radius: 18px; border: 1px solid rgba(253, 233, 166, 0.45);
@@ -314,17 +314,18 @@
 
   <div class="wrap">
     <main>
-      <section class="news" aria-label="New in Clear Skies 0.3.0">
-        <span class="kicker">🎉 New in 0.3.0</span>
+      <section class="news" aria-label="New in Clear Skies">
+        <span class="kicker">🎉 Since 0.3.0</span>
         <h2>Full <em>HDR</em>, and <em>Tears of the Kingdom</em> is here!</h2>
         <p>Clarity now shines in real HDR: every preset keeps its look through the midtones, while sun, sky and fire go bright past white, just like the game's own HDR. And Clear Skies now plays the <b>TOTK PC recomp</b> too: pick the game in the launcher, pick a look, press Play.</p>
+        <p><b>New in 0.3.1:</b> right colours in Savage Wind 0.7.2 without HDR, no more silent "nothing happens" when Clear Skies runs as administrator, and updates keep your settings.</p>
         <div class="pills">
           <span class="pill">🌅 Full HDR, every preset</span>
           <span class="pill">⚔️ TOTK PC recomp</span>
           <span class="pill">🌿 Savage Wind</span>
         </div>
         <div class="actions">
-          <a class="go" href="#download">Get 0.3.0</a>
+          <a class="go" href="#download">Get Clear Skies</a>
           <a class="lab" href="lab/">See every preset in the Lab →</a>
         </div>
       </section>
@@ -364,7 +365,7 @@
 
       <div class="notes">
         <p class="note caution"><b>No game files, ever.</b> Not in the download, the issues or the wiki. Please don't post game files, dumps, keys or an installed copy.</p>
-        <p class="note warn"><b>Early, tested on one PC</b> (AMD RX 9070 XT). Savage Wind on Windows and Linux; TOTK and HDR on Linux (KDE Plasma). <b>TOTK on Windows is new and hasn't been played yet.</b> NVIDIA, Intel, Windows TOTK, other Linux and Steam Deck reports are very welcome: <a href="https://github.com/devall96/ClearSkies/issues">open an issue</a>.</p>      </div>
+        <p class="note warn"><b>Early, tested on one PC</b> (AMD RX 9070 XT). Savage Wind on Windows and Linux; TOTK and HDR on Linux (KDE Plasma). <b>TOTK on Windows is new and hasn't been played yet.</b> <b>Nobody has tried it on a Steam Deck yet.</b> NVIDIA, Intel, Windows TOTK, other Linux and Steam Deck reports are very welcome: <a href="https://github.com/devall96/ClearSkies/issues">open an issue</a>.</p>      </div>
 
       <h3 class="section" id="download">Download Clear Skies</h3>
       <section class="cards" aria-label="Download">
@@ -381,9 +382,9 @@
           </a>
           <ol class="steps">
             <li>Unzip the <b>ClearSkies</b> folder anywhere. Its files must stay together.</li>
-            <li>Run <b>ClearSkies.exe</b>. If Windows says <b>"Windows protected your PC"</b> (Clear Skies isn't code-signed), click <b>More info → Run anyway</b>.</li>
+            <li>Run <b>ClearSkies.exe</b>. If Windows says <b>"Windows protected your PC"</b> (Clear Skies isn't code-signed), click <b>More info → Run anyway</b>. If <b>Smart App Control</b> blocks it, there is no such button, and Clear Skies can't run on that PC.</li>
             <li>Choose a look and a game (<b>Savage Wind</b> or <b>TOTK</b>), click <b>Browse</b> to find its <code>.exe</code>, and press <b>Play</b>.</li>
-            <li>For a new version, download it here again and unzip it over the old folder.</li>
+            <li>For a new version, download it here again and unzip it over the old folder. Your settings are kept (from 0.3.1 on).</li>
           </ol>
         </article>
 
@@ -399,7 +400,7 @@
           <ol class="steps">
             <li>Allow it to run: right-click it, <b>Properties</b>, tick <b>Allow executing file as program</b>. Then open it.</li>
             <li>Choose a look and a game, click <b>Browse</b> to find your Savage Wind AppImage or TOTK's <code>totk</code>, and press <b>Play</b>.</li>
-            <li><b>Steam Deck:</b> add the game to Steam as a non-Steam game, and set its launch options to <code>/path/to/ClearSkies-…-x86_64.AppImage %command%</code>.</li>
+            <li><b>Steam Deck</b> (not tried yet)<b>:</b> add the game to Steam as a non-Steam game, and set its launch options to <code>/path/to/ClearSkies-…-x86_64.AppImage %command%</code>.</li>
             <li>For a new version, download it here again and replace the old file. Your settings stay in <code>~/.config/ClearSkies</code>.</li>
           </ol>
         </article>

@@ -31,7 +31,9 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <wchar.h>
+#include <wctype.h>
 
 #include "cemu_presets.h"
 
@@ -48,22 +50,63 @@ static const struct {
     {L"totk_game", L"totk", L"TOTK", L"Where is the TOTK recomp's .exe?"},
 };
 
-static wchar_t g_dir[MAX_PATH];  // the launcher's folder (with the layer DLL, its manifest and clearskies.ini)
+static wchar_t g_dir[MAX_PATH];  // the launcher's folder (with the layer DLL, its manifest and its settings)
 static wchar_t g_ini[MAX_PATH];
 static wchar_t g_paths[G_COUNT][MAX_PATH];
 static int g_which;               // the game Play starts
 #define g_game g_paths[g_which]   // (its path)
 static wchar_t g_preset[64] = L"serfrost";
-static wchar_t g_game_args[4096];
+static wchar_t g_game_args[32768];  // (a Windows command line has at most 32767 characters)
 
 // ------------------------------------------------------------------ settings (clearskies.ini)
 
+// The download has no clearskies.ini, only clearskies-default.ini: unzipped over an older Clear Skies it can't replace
+// anyone's settings (up to 0.3.0 it did). The first start makes clearskies.ini from it.
+static void first_ini(void) {
+    wchar_t def[MAX_PATH];
+    swprintf(def, MAX_PATH, L"%lsclearskies-default.ini", g_dir);
+    if (CopyFileW(def, g_ini, TRUE /* never over an existing one */))
+        SetFileAttributesW(g_ini, FILE_ATTRIBUTE_NORMAL);  // (a read-only default must not make read-only settings)
+}
+
+// A game's path in clearskies.ini. Windows writes the file in the PC's code page and puts ? for letters that one doesn't
+// have (a Japanese folder on a Western Windows), so a path with such letters is saved with each as %uXXXX.
+#define SAVED_PATH (MAX_PATH * 6)
+
+static void save_path(const wchar_t *key, const wchar_t *path) {
+    wchar_t v[SAVED_PATH];
+    BOOL lost = FALSE;
+    char ansi[MAX_PATH * 4];
+    if (GetACP() != CP_UTF8) WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, path, -1, ansi, sizeof ansi, NULL, &lost);
+    size_t n = 0;
+    for (const wchar_t *c = path; *c && n + 7 < SAVED_PATH; c++) {
+        if (lost && *c > 126) n += (size_t)swprintf(v + n, SAVED_PATH - n, L"%%u%04X", (unsigned)*c);
+        else v[n++] = *c;
+    }
+    v[n] = 0;
+    WritePrivateProfileStringW(L"launcher", key, v, g_ini);
+}
+
+static void load_path(const wchar_t *key, wchar_t *path) {  // (path: MAX_PATH; left alone when none is saved)
+    wchar_t v[SAVED_PATH];
+    GetPrivateProfileStringW(L"launcher", key, L"", v, SAVED_PATH, g_ini);
+    if (!v[0]) return;
+    size_t n = 0;
+    for (const wchar_t *c = v; *c && n < MAX_PATH - 1; n++) {
+        int hex = c[0] == L'%' && c[1] == L'u';
+        for (int i = 2; hex && i < 6; i++) hex = c[i] < 127 && iswxdigit(c[i]);
+        if (hex) {
+            wchar_t digits[5] = {c[2], c[3], c[4], c[5], 0};
+            path[n] = (wchar_t)wcstoul(digits, NULL, 16);
+            c += 6;
+        } else path[n] = *c++;
+    }
+    path[n] = 0;
+}
+
 static void load_ini(void) {
     wchar_t v[MAX_PATH];
-    for (int i = 0; i < G_COUNT; i++) {
-        GetPrivateProfileStringW(L"launcher", k_games[i].key, L"", v, MAX_PATH, g_ini);
-        if (v[0]) wcscpy(g_paths[i], v);
-    }
+    for (int i = 0; i < G_COUNT; i++) load_path(k_games[i].key, g_paths[i]);
     GetPrivateProfileStringW(L"launcher", L"play", L"", v, MAX_PATH, g_ini);
     g_which = !_wcsicmp(v, k_games[G_TOTK].id) ? G_TOTK : G_SW;
     GetPrivateProfileStringW(L"clarity", L"preset", L"serfrost", v, MAX_PATH, g_ini);
@@ -76,7 +119,7 @@ static void load_ini(void) {
 static void save_ini(void) {
     WritePrivateProfileStringW(L"clarity", L"preset", g_preset, g_ini);
     for (int i = 0; i < G_COUNT; i++)
-        if (i == G_SW || g_paths[i][0]) WritePrivateProfileStringW(L"launcher", k_games[i].key, g_paths[i], g_ini);
+        if (i == G_SW || g_paths[i][0]) save_path(k_games[i].key, g_paths[i]);
     WritePrivateProfileStringW(L"launcher", L"play", k_games[g_which].id, g_ini);
 }
 
@@ -139,18 +182,21 @@ static HANDLE desktop_token(void) {
     return token;
 }
 
-// Starts Clear Skies again with the desktop's token and the same command line. 0, or Windows' error.
+// Starts Clear Skies again with the desktop's token and the same command line. 0, or Windows' error: ERROR_BAD_LENGTH for
+// a command line longer than CreateProcessWithTokenW takes (1024 characters with the ending 0).
+#define RESTART_MAX 1024
 static DWORD restart_as_desktop(HANDLE desktop) {
     const DWORD rights = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID;
     HANDLE token, own = NULL;
     if (!DuplicateTokenEx(desktop, rights, NULL, SecurityImpersonation, TokenPrimary, &token)) return GetLastError();
-    wchar_t exe[MAX_PATH], cmd[8192];
+    wchar_t exe[MAX_PATH], cmd[RESTART_MAX];
     GetModuleFileNameW(NULL, exe, MAX_PATH);
     const wchar_t *rest = GetCommandLineW();  // (after the program's own name: quoted, or up to a space)
     int quoted = 0;
     for (; *rest && (quoted || (*rest != L' ' && *rest != L'\t')); rest++)
         if (*rest == L'"') quoted = !quoted;
-    if (swprintf(cmd, sizeof cmd / sizeof cmd[0], L"\"%ls\"%ls", exe, rest) < 0) { CloseHandle(token); return ERROR_BAD_LENGTH; }
+    if (wcslen(exe) + wcslen(rest) + 3 > RESTART_MAX) { CloseHandle(token); return ERROR_BAD_LENGTH; }
+    swprintf(cmd, RESTART_MAX, L"\"%ls\"%ls", exe, rest);
     // This process's environment (Steam's variables, SAVAGEWIND_DATA_ROOT) goes along, unless administrator rights came
     // from another account's password: then the desktop's user gets their own.
     SetEnvironmentVariableW(L"__COMPAT_LAYER", NULL);  // (Windows' own mark of "run as administrator")
@@ -189,7 +235,11 @@ static int leave_elevated(int quiet) {
         CloseHandle(desktop);
         if (!err) return 1;
         if (err == ERROR_CANCELLED) return 0;  // (they said no, knowing what happens)
-        swprintf(g_elevated_why, sizeof g_elevated_why / sizeof g_elevated_why[0],
+        if (err == ERROR_BAD_LENGTH)
+            wcscpy(g_elevated_why, L"Clear Skies can't restart itself without administrator rights with this many game "
+                                   L"arguments: Windows takes at most 1023 characters there. Start Clear Skies without "
+                                   L"administrator rights, or give the game fewer arguments.");
+        else swprintf(g_elevated_why, sizeof g_elevated_why / sizeof g_elevated_why[0],
                  L"Restarting without administrator rights didn't work (error %lu). Close Clear Skies and open it with a "
                  L"normal double-click, not with \"Run as administrator\".\n\n"
                  L"If it always opens as administrator: right-click ClearSkies.exe, choose Properties, then "
@@ -270,6 +320,11 @@ static void prepend_env(const wchar_t *name, const wchar_t *value, const wchar_t
     SetEnvironmentVariableW(name, buf);
 }
 
+static int args_too_long(HWND owner) {
+    MessageBoxW(owner, L"The arguments for the game (after --) are too long for Windows.", APP_TITLE, MB_ICONERROR);
+    return 0;
+}
+
 static int start_game(HWND owner, int watch) {
     if (!file_exists(g_game)) {
         wchar_t msg[160];
@@ -332,7 +387,8 @@ static int start_game(HWND owner, int watch) {
     SetEnvironmentVariableW(L"CLEARSKIES_LOADED_EVENT", g_loaded ? event : NULL);
     start_log();
 
-    wchar_t cmd[8192];
+    static wchar_t cmd[32768];
+    if (wcslen(g_game) + wcslen(g_game_args) + 4 > sizeof cmd / sizeof cmd[0]) return args_too_long(owner);
     swprintf(cmd, sizeof cmd / sizeof cmd[0], L"\"%ls\"%ls%ls", g_game, g_game_args[0] ? L" " : L"", g_game_args);
     STARTUPINFOW si = {.cb = sizeof si};
     PROCESS_INFORMATION pi;
@@ -737,10 +793,28 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 
 // ------------------------------------------------------------------ main
 
-static void append_arg(wchar_t *dst, size_t cap, const wchar_t *a) {
+// Adds an argument to a command line so that the game's own argv has it exactly as it came (the rules
+// CommandLineToArgvW and the C runtime read by): quotes around it when it has spaces, tabs or quotes or is empty, a \ in
+// front of each quote in it, and backslashes doubled where a quote follows them, the closing one too. 0: no room.
+static int append_arg(wchar_t *dst, size_t cap, const wchar_t *a) {
     size_t n = wcslen(dst);
-    int quote = !a[0] || wcspbrk(a, L" \t\"") != NULL;
-    swprintf(dst + n, cap - n, L"%ls%ls%ls%ls", n ? L" " : L"", quote ? L"\"" : L"", a, quote ? L"\"" : L"");
+    if (n + 2 * wcslen(a) + 4 > cap) return 0;  // (at worst every character needs a \)
+    int quote = !a[0] || wcspbrk(a, L" \t\n\v\"") != NULL;
+    if (n) dst[n++] = L' ';
+    if (quote) dst[n++] = L'"';
+    size_t slashes = 0;
+    for (; *a; a++) {
+        if (*a == L'"')
+            for (slashes++; slashes; slashes--) dst[n++] = L'\\';
+        slashes = *a == L'\\' ? slashes + 1 : 0;
+        dst[n++] = *a;
+    }
+    if (quote) {
+        while (slashes--) dst[n++] = L'\\';
+        dst[n++] = L'"';
+    }
+    dst[n] = 0;
+    return 1;
 }
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
@@ -751,6 +825,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     wchar_t *s = wcsrchr(g_dir, L'\\');
     if (s) s[1] = 0;
     swprintf(g_ini, MAX_PATH, L"%lsclearskies.ini", g_dir);
+    first_ini();
     load_ini();
 
     int argc, play = 0, as_admin = 0;
@@ -767,7 +842,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     if (g_elevated && !as_admin && leave_elevated(play)) return 0;
     for (int i = 1; argv && i < argc; i++) {
         if (!wcscmp(argv[i], L"--")) {
-            for (i++; i < argc; i++) append_arg(g_game_args, sizeof g_game_args / sizeof g_game_args[0], argv[i]);
+            for (i++; i < argc; i++)
+                if (!append_arg(g_game_args, sizeof g_game_args / sizeof g_game_args[0], argv[i])) {
+                    args_too_long(NULL);
+                    return 1;
+                }
             break;
         } else if (!wcscmp(argv[i], L"--preset") && i + 1 < argc) {
             if (preset_row(argv[++i]) < 0) {

@@ -4,7 +4,9 @@
 
 **Clear Skies** is a mod for [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp), the native PC version of *The Legend of Zelda: Breath of the Wild*, and for the **TOTK PC recomp** of *Tears of the Kingdom*. It brings over **Clarity**, the much-loved look from Cemu's Breath of the Wild graphic pack, with **all 20 of its presets**, in SDR and full HDR. You get less haze, less blown-out bloom and richer colour, without changing a single game file.
 
-> 🎉 **New in 0.3.0: full HDR, and Tears of the Kingdom!** Clarity now shines in real HDR, and the launcher plays the TOTK PC recomp as well as Savage Wind. **Playing Longshot?** It has the twenty Clarity looks built in, so you don't need Clear Skies there. See every preset in both games, SDR and HDR, in the **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**.
+> 🔧 **New in 0.3.1:** right colours in Savage Wind 0.7.2 without HDR, no more silent "nothing happens" when Clear Skies runs as administrator, and updates keep your settings ([what changed](CHANGELOG.md)).
+
+> 🎉 **Since 0.3.0: full HDR, and Tears of the Kingdom!** Clarity shines in real HDR, and the launcher plays the TOTK PC recomp as well as Savage Wind. **Playing Longshot?** It has the twenty Clarity looks built in, so you don't need Clear Skies there. See every preset in both games, SDR and HDR, in the **[Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/)**.
 
 **[⬇ Download Clear Skies](https://devall96.github.io/ClearSkies/)** · [Clear Skies Lab](https://devall96.github.io/ClearSkies/lab/) · [All releases](https://github.com/devall96/ClearSkies/releases) · [Install it](#how-to-install) · [The presets](#the-presets) · [Help test it](#help-test-it)
 
@@ -15,7 +17,7 @@
 > **Made with AI.** Every line of code in Clear Skies, every test, the icon, the banner and this page were written or made by Claude, Anthropic's AI, through Claude Code. A human, [devall96](https://github.com/devall96), came up with the idea, directs it and plays every build, but no human reviews the code line by line. [Who did what](#who-did-what) has the details. If you don't want to run code written that way, don't run this. As with anything on the internet, you run it at your own risk.
 
 > [!WARNING]
-> **Early, and tested on one PC** with an AMD Radeon RX 9070 XT. Savage Wind has been played on Windows (Serfrost's preset, HDR off and on, Savage Wind 0.6.0) and on Linux. TOTK and HDR have been played on Linux (KDE Plasma 6, Wayland), with every preset captured and measured in both games. **TOTK on Windows is new and hasn't been played yet.** NVIDIA, Intel, other Linux distributions and the Steam Deck haven't been tried yet. Clear Skies doesn't touch your saves, but it's still worth keeping a copy of any you care about.
+> **Early, and tested on very few PCs**, all of them with an AMD Radeon RX 9070 XT where the picture was checked. Savage Wind has been played on Linux, and on Windows with an older Clear Skies (Serfrost's preset, HDR off and on, Savage Wind 0.6.0). TOTK and HDR have been played on Linux (KDE Plasma 6, Wayland), with every preset captured and measured in both games. **TOTK on Windows is new and hasn't been played yet.** NVIDIA, Intel, other Linux distributions and the **Steam Deck** haven't been tried yet: the Deck instructions below are how it should work, not something anyone has checked. Clear Skies doesn't touch your saves, but it's still worth keeping a copy of any you care about.
 
 > [!NOTE]
 > **Not official.** Clear Skies is a fan-made mod. It isn't made by, affiliated with or endorsed by the Savage Wind Recomp team, the TOTK recomp's team, the Cemu team or Nintendo. Please don't report Clear Skies problems to them: [open an issue here](https://github.com/devall96/ClearSkies/issues) instead.
@@ -59,7 +61,7 @@ These were taken with Serfrost's preset in a personal, experimental build of Sav
 ## How to install
 
 1. Have a working **[Savage Wind](https://github.com/Revivedx/SavageWindRecomp)** or **TOTK PC recomp** first: set up with your game files, and started at least once. For the smoothest first run, also use **Precompile shaders** in Savage Wind Configuration.
-2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere you can save files (not in Program Files). Its files must stay together.
+2. **[Download the newest Clear Skies](https://github.com/devall96/ClearSkies/releases)** and unzip the `ClearSkies` folder anywhere you can save files (not in Program Files). Its files must stay together. For a new version, unzip it over the old folder: your looks and settings are kept (up to 0.3.0 they were reset).
 3. Run **ClearSkies.exe** (normally, not as administrator), choose a look, choose **Savage Wind** or **TOTK**, click **Browse** to find the game's `.exe`, and press **Play**.
 
 From then on, start the game with ClearSkies.exe whenever you want Clarity. To change the look, pick another preset and press Play again: the game needs a restart to switch.
@@ -77,6 +79,9 @@ From then on, start the game with ClearSkies.exe whenever you want Clarity. To c
 **Uninstalling:** delete the `ClearSkies` folder. Nothing else was changed.
 
 ### On Linux and Steam Deck
+
+> [!NOTE]
+> **Nobody has tried Clear Skies on a Steam Deck yet.** It has been used on Ubuntu 26.04 LTS. If you try it on a Deck, please [say how it went](https://github.com/devall96/ClearSkies/issues).
 
 Savage Wind runs natively on Linux as an AppImage, and so does Clear Skies: **one file**, `ClearSkies-<version>-x86_64.AppImage`, with the same window as on Windows. It works the same way too: the layer is switched on only for the game it starts, and nothing is installed system-wide.
 
@@ -136,7 +141,7 @@ Clear Skies builds its shader with shaderc. It uses the game's own copy when the
 
 ### Making your own
 
-`clearskies.ini` (the launcher's **Edit settings** button) lists every one of Clarity's settings, using the names from Cemu's pack. Remove the `;` in front of a setting to change it on top of the chosen preset:
+`clearskies.ini` (the launcher's **Edit settings** button; Clear Skies makes the file when it first starts) lists every one of Clarity's settings, using the names from Cemu's pack. Remove the `;` in front of a setting to change it on top of the chosen preset:
 
 ```ini
 [clarity]
@@ -154,11 +159,12 @@ Breath of the Wild finishes every frame with one shader. It adds the bloom to th
 
 1. **ClearSkies.exe** starts `savagewind.exe` with the Vulkan loader told to load the Clear Skies layer, for that one process only.
 2. **clearskies_layer.dll** sits between the game and the graphics driver and looks at every shader the game creates. It recognises the tone-mapping shader by what's inside it: its two textures, and the constants BotW's tone map uses (the 10000 clamp, the 0.2989 luma weight and −log₂ e).
-3. When it finds it, the layer builds Clarity with your preset's settings, using the shader compiler that ships with Savage Wind, and hands that to the driver instead. Every other shader passes through untouched.
-4. **With HDR on (Savage Wind 0.6 and newer)**, Savage Wind draws with its own HDR version of that shader. The layer recognises that one too and puts the same Clarity program in it, so the picture is the same either way. The launcher also asks Savage Wind to keep the game's own shader, so either alone is enough.
+3. When it finds it, the layer builds Clarity with your preset's settings, using shaderc (the game's own copy, or the one that comes with Clear Skies), and hands that to the driver instead. Every other shader passes through untouched.
+4. **With HDR on (Savage Wind 0.6 and newer, and TOTK)**, the game draws with its own HDR version of that shader. The layer recognises that one too and puts an HDR version of Clarity in its place: the preset's look up to the midtones, and highlights that go past white the way the game's own HDR takes them.
+5. **Savage Wind 0.7.2 draws its normal picture with the HDR shader too** at some settings (Bloom at anything but 0 or 100%, the tone mapper off). The layer goes by what the game is showing at that moment, so Clarity draws its normal picture there.
 
 > [!IMPORTANT]
-> **With a preset on, Savage Wind's custom HDR tone-mapping isn't used.** Its extra-bright HDR highlights and its HDR picture settings (tone mapper, highlights, shadows, contrast and the rest) don't apply while Clarity is on, because Clarity *is* the tone-mapping. Savage Wind still shows Clarity's picture in HDR, at its game brightness. For Savage Wind's own HDR look and highlights, choose **Off**.
+> **With a preset on, Clarity is the tone mapping, in HDR too.** Your game's HDR brightness settings still count: how bright the game and the menus are, your display's peak, and in Savage Wind where the highlights begin (**SDR blend**). The rest of Savage Wind's HDR picture settings (tone mapper, exposure, highlights, shadows, contrast, saturation and so on) and the strength of its Bloom don't, because the preset has its own. For Savage Wind's own HDR look, choose **Off**.
 
 The Clarity code itself comes from Cemu's pack: `tools/gen_presets.py` reads the presets and the shader's functions straight out of Cemu's files (kept unchanged in `third_party/cemu`), so nothing is retyped by hand. The only changes are what Savage Wind needs: the shader's inputs, the pixel size, and clamps that match the game's own shader ([LICENSES.txt](LICENSES.txt) lists them).
 
@@ -168,13 +174,14 @@ Every run writes **`clearskies.log`** next to `clearskies.ini`. A working run lo
 
 ```
 Clear Skies loaded into C:\...\savagewind.exe
+game: Savage Wind
 preset: serfrost (Cemu's "Serfrost's Preset (Recommended)")
 watching shaders on a new Vulkan device
-Clarity compiled (32140 bytes of SPIR-V)
-Clarity replaces the tone-mapping composite (shader 1, program 2dd90328)
+Clarity compiled (32660 bytes of SPIR-V)
+Clarity replaces the tone-mapping composite (shader 1, program e7704588)
 ```
 
-With HDR on in Savage Wind 0.6 you may also see `Clarity replaces Savage Wind's HDR tone-mapping` with the same program number: the same Clarity in Savage Wind's HDR version of the shader.
+With HDR on you also see `Clarity compiled for HDR` and `Clarity replaces Savage Wind's HDR tone-mapping`, with another program number: that is Clarity's HDR version. `Savage Wind draws SDR with its HDR tone-mapping` is normal too (step 5 above).
 
 | What you see | What it means |
 | --- | --- |
@@ -184,13 +191,15 @@ With HDR on in Savage Wind 0.6 you may also see `Clarity replaces Savage Wind's 
 | Clear Skies says the **game** is set to run as administrator | The same setting, on `savagewind.exe`: untick it there (look under **Change settings for all users** too). |
 | The log says the game **hasn't loaded Clear Skies yet**, or there's no log | With the game running, Clear Skies isn't on. Start the game from ClearSkies.exe, not as administrator, keep all of Clear Skies' files together in a folder you can save files in, and check that your antivirus hasn't removed `clearskies_layer.dll`. |
 | Windows says **Smart App Control** blocked Clear Skies | Clear Skies isn't signed, so Smart App Control may refuse to run it, and it has no exception for a single program. As long as it blocks Clear Skies, Clear Skies can't run on that PC. |
+| Your looks or settings were reset by an update to 0.3.0 or older | That was a mistake in those downloads, and what was reset can't be brought back unless you have a copy of the old folder (its `clearskies.ini` goes back in). Choose your look and game once more: from 0.3.1 on, updates keep them. |
+| One wrong-looking frame right after switching HDR or frame generation | For a moment Clear Skies can't tell yet which picture Savage Wind is about to show. The next frame is right. |
 | `failed to compile` | A value in `clearskies.ini` can't be used. The message says which. Remove that line. |
 | Loaded, but never `Clarity replaces` | Your Savage Wind builds that shader differently. Please [report it](https://github.com/devall96/ClearSkies/issues) with the log. |
 | Stutters the first time you see places | That's Savage Wind compiling shaders. Run **Precompile shaders** in Savage Wind Configuration. |
 
 ## Help test it
 
-So far Clear Skies has been tested on one Windows PC and briefly on Ubuntu 26.04 LTS, so **reports from other hardware are the most useful thing you can send.** That goes for NVIDIA and Intel cards, older AMD cards, HDR monitors, laptops, other Linux distributions and the Steam Deck. Good news helps too: "it works on this card" tells me what works.
+So far Clear Skies has been tested on very few PCs (see the top of this page), so **reports from other hardware are the most useful thing you can send.** That goes for NVIDIA and Intel cards, older AMD cards, HDR monitors, laptops, other Linux distributions and the Steam Deck. Good news helps too: "it works on this card" tells me what works.
 
 To report, [open an issue](https://github.com/devall96/ClearSkies/issues) with:
 - Your graphics card and driver version

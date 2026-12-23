@@ -25,6 +25,10 @@ echo "== command line"
 "$APP" --preset filmic --no-play >/dev/null || fail "--preset filmic --no-play"
 grep -q '^preset = filmic' "$CONF/clearskies.ini" || fail "the preset wasn't saved to $CONF/clearskies.ini"
 grep -q '^;   cobalt ' "$CONF/clearskies.ini" || fail "the first run didn't start from the shipped clearskies.ini"
+printf 'Exposure = 0.9\r\n' >"$WORK/changed" && sed -i "/^preset = /r $WORK/changed" "$CONF/clearskies.ini"  # (somebody's setting)
+"$APP" --preset cobalt --no-play >/dev/null
+grep -q '^preset = cobalt' "$CONF/clearskies.ini" && grep -q '^Exposure = 0.9' "$CONF/clearskies.ini" || fail "a later start lost a changed setting"
+sed -i '/^Exposure = 0.9/d' "$CONF/clearskies.ini"
 if "$APP" --preset nonsense --no-play 2>/dev/null; then fail "an unknown preset was accepted"; fi
 echo ok
 

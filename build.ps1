@@ -26,12 +26,11 @@ Run (@('cc') + $target + $cflags + @('-shared', '-o', "$root\dist\ClearSkies\cle
 Run (@('cc') + $target + $cflags + @('-municode', '-Wl,--subsystem,windows', '-o', "$root\dist\ClearSkies\ClearSkies.exe",
     "$root\src\launcher.c", "$root\src\launcher.rc", '-lcomctl32', '-lcomdlg32', '-lshell32', '-ldwmapi', '-luxtheme', '-lgdi32', '-s'))
 Run (@('cc') + $target + $cflags + @('-o', "$root\build\layer_test.exe", "$root\tests\layer_test.c"))
-Run (@('cc') + $target + $cflags + @('-o', "$root\build\launcher_test.exe", "$root\tests\launcher_test.c"))
+Run (@('cc') + $target + $cflags + @('-municode', '-o', "$root\build\launcher_test.exe", "$root\tests\launcher_test.c"))
 Remove-Item "$root\dist\ClearSkies\*.pdb", "$root\dist\ClearSkies\*.lib" -ErrorAction SilentlyContinue
 
-foreach ($f in 'VkLayer_clearskies.json', 'clearskies.ini', 'LICENSE', 'LICENSES.txt', 'README.md') {
-    if (($f -ne 'clearskies.ini') -or -not (Test-Path "$root\dist\ClearSkies\clearskies.ini")) {
-        Copy-Item "$root\$f" "$root\dist\ClearSkies\$f" -Force
-    }
-}
+foreach ($f in 'VkLayer_clearskies.json', 'LICENSE', 'LICENSES.txt', 'README.md') { Copy-Item "$root\$f" "$root\dist\ClearSkies\$f" -Force }
+# (never as clearskies.ini: unzipped over an older Clear Skies that would replace the player's settings. The launcher makes
+# clearskies.ini from it on the first start.)
+Copy-Item "$root\clearskies.ini" "$root\dist\ClearSkies\clearskies-default.ini" -Force
 Get-ChildItem "$root\dist\ClearSkies" | Format-Table Name, Length -AutoSize

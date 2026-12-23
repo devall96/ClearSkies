@@ -18,7 +18,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <direct.h>
-#define make_dir(p) _mkdir(p)
 #else
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE  // (dladdr, RTLD_DEFAULT)
@@ -30,7 +29,6 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#define make_dir(p) mkdir((p), 0755)
 #endif
 
 #include <ctype.h>
@@ -48,7 +46,7 @@
 
 #ifdef _WIN32
 #define EXPORT __declspec(dllexport)
-#define PATH_LEN MAX_PATH
+#define PATH_LEN (MAX_PATH * 3)  // (paths are kept in UTF-8: at most three bytes for each of Windows' characters)
 #define SEP '\\'
 #define SHADERC_NAME "libshaderc_shared.dll"
 typedef SRWLOCK RwLock;
@@ -76,13 +74,44 @@ typedef void *Lib;
 static void *lib_sym(Lib l, const char *name) { return dlsym(l, name); }
 #endif
 
+// Files by their UTF-8 path. On Windows a folder's name can have letters the PC's own code page doesn't (a Russian or
+// Japanese name on a Western Windows), so paths go to and from Windows as wide characters there, never through fopen,
+// getenv or the ...A functions.
+#ifdef _WIN32
+static int to_utf8(const wchar_t *w, char *out, size_t n) {  // 0 (and an empty string) when it doesn't fit
+    int ok = n && WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)n, NULL, NULL) > 0;
+    if (!ok && n) out[0] = 0;
+    return ok;
+}
+static int to_wide(const char *s, wchar_t *out, size_t n) {
+    int ok = n && MultiByteToWideChar(CP_UTF8, 0, s, -1, out, (int)n) > 0;
+    if (!ok && n) out[0] = 0;
+    return ok;
+}
+static int module_path(HMODULE m, char *out, size_t n) {  // a loaded program's or library's file
+    wchar_t w[MAX_PATH];
+    DWORD k = GetModuleFileNameW(m, w, MAX_PATH);
+    return k && k < MAX_PATH && to_utf8(w, out, n);
+}
+static FILE *open_file(const char *path, const char *mode) {
+    wchar_t p[MAX_PATH + 64], m[8];
+    return to_wide(path, p, sizeof p / sizeof p[0]) && to_wide(mode, m, 8) ? _wfopen(p, m) : NULL;
+}
+static void make_dir(const char *path) {
+    wchar_t p[MAX_PATH + 64];
+    if (to_wide(path, p, sizeof p / sizeof p[0])) _wmkdir(p);
+}
+#else
+#define open_file(path, mode) fopen(path, mode)
+static void make_dir(const char *path) { mkdir(path, 0755); }
+#endif
+
 // The running program's full path ("?" if unknown).
 static void exe_path(char *out, size_t n) {
-    snprintf(out, n, "?");
 #ifdef _WIN32
-    DWORD k = GetModuleFileNameA(NULL, out, (DWORD)n);
-    if (!k || k >= n) snprintf(out, n, "?");
+    if (!module_path(NULL, out, n)) snprintf(out, n, "?");
 #else
+    snprintf(out, n, "?");
     ssize_t k = readlink("/proc/self/exe", out, n - 1);
     if (k > 0) out[k] = 0;
     else snprintf(out, n, "?");
@@ -101,8 +130,7 @@ static void layer_dir(void) {
     HMODULE self = NULL;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        (LPCSTR)(void *)&layer_dir, &self);
-    DWORD n = GetModuleFileNameA(self, g_dir, MAX_PATH);
-    if (!n || n >= MAX_PATH) { strcpy(g_dir, ".\\"); return; }
+    if (!module_path(self, g_dir, sizeof g_dir)) { strcpy(g_dir, ".\\"); return; }
 #else
     Dl_info info;
     if (!dladdr((void *)&layer_dir, &info) || !info.dli_fname || !strchr(info.dli_fname, '/')) {
@@ -116,8 +144,14 @@ static void layer_dir(void) {
 }
 
 static void ini_path(char *out, size_t n) {
+#ifdef _WIN32
+    wchar_t w[MAX_PATH];
+    DWORD k = GetEnvironmentVariableW(L"CLEARSKIES_INI", w, MAX_PATH);
+    if (k && k < MAX_PATH && to_utf8(w, out, n)) return;
+#else
     const char *env = getenv("CLEARSKIES_INI");
     if (env && *env) { snprintf(out, n, "%s", env); return; }
+#endif
     layer_dir();
     snprintf(out, n, "%sclearskies.ini", g_dir);
 }
@@ -130,7 +164,7 @@ static void LOG(const char *fmt, ...) {
         snprintf(p, sizeof p, "%s", ini);
         char *s = strrchr(p, SEP);
         snprintf(s ? s + 1 : p, sizeof p - (size_t)(s ? s + 1 - p : 0), "clearskies.log");
-        g_log = fopen(p, "w");
+        g_log = open_file(p, "w");
     }
     if (g_log) {
 #ifdef _WIN32
@@ -190,7 +224,7 @@ static void load_settings(void) {
     float over[CLARITY_NPARAMS][3];
     int have[CLARITY_NPARAMS] = {0};
     g_preset = find_preset("serfrost");
-    FILE *f = fopen(path, "r");
+    FILE *f = open_file(path, "r");
     if (!f) LOG("no %s: using Serfrost's preset\n", path);
     char line[512], section[64] = "";
     while (f && fgets(line, sizeof line, f)) {
@@ -487,24 +521,25 @@ typedef size_t (*PFN_sc_length)(void *);
 typedef const char *(*PFN_sc_bytes)(void *);
 
 #ifdef _WIN32
+static HMODULE load_beside(const char *dir) {  // libshaderc_shared.dll in this folder (its path ends in \)
+    char p[PATH_LEN + 32];
+    wchar_t w[MAX_PATH + 32];
+    snprintf(p, sizeof p, "%s" SHADERC_NAME, dir);
+    return to_wide(p, w, sizeof w / sizeof w[0]) ? LoadLibraryW(w) : NULL;
+}
+
 static Lib find_shaderc(void) {
-    HMODULE m = GetModuleHandleA("libshaderc_shared.dll");
+    HMODULE m = GetModuleHandleA(SHADERC_NAME);
     if (m) return m;
-    char p[MAX_PATH];
-    DWORD n = GetModuleFileNameA(NULL, p, MAX_PATH);  // the game's folder
-    if (n && n < MAX_PATH) {
-        char *s = strrchr(p, '\\');
-        if (s && (size_t)(s - p) + 32 < sizeof p) {
-            strcpy(s + 1, "libshaderc_shared.dll");
-            if ((m = LoadLibraryA(p))) return m;
-        }
+    char dir[PATH_LEN];
+    char *s = module_path(NULL, dir, sizeof dir) ? strrchr(dir, SEP) : NULL;  // the game's folder
+    if (s) {
+        s[1] = 0;
+        if ((m = load_beside(dir))) return m;
     }
     layer_dir();  // (a copy shipped with Clear Skies, for games that don't bring their own)
-    if (strlen(g_dir) + 32 < sizeof p) {
-        snprintf(p, sizeof p, "%slibshaderc_shared.dll", g_dir);
-        if ((m = LoadLibraryA(p))) return m;
-    }
-    if ((m = LoadLibraryA("libshaderc_shared.dll"))) return m;
+    if ((m = load_beside(g_dir))) return m;
+    if ((m = LoadLibraryA(SHADERC_NAME))) return m;
     return LoadLibraryA("shaderc_shared.dll");  // (the Vulkan SDK's name)
 }
 #else
@@ -668,7 +703,7 @@ static void dump_shader(const uint32_t *code, size_t bytes, const ShaderInfo *si
         make_dir(g_dump_dir);  // (fails harmlessly when it's already there)
         char p[PATH_LEN + 96];
         snprintf(p, sizeof p, "%s%cindex.tsv", g_dump_dir, SEP);
-        g_dump_index = fopen(p, "w");
+        g_dump_index = open_file(p, "w");
         g_dump_state = g_dump_index ? 1 : -1;
         if (g_dump_index) fprintf(g_dump_index, "hash\twords\tbindings\tpush\tclamp10000\tluma2989\tlog2e\tknown\n");
         LOG(g_dump_index ? "dump: writing small fragment shaders to %s\n" : "dump: can't write to %s\n", g_dump_dir);
@@ -681,7 +716,7 @@ static void dump_shader(const uint32_t *code, size_t bytes, const ShaderInfo *si
             g_ndumped++;
             char p[PATH_LEN + 96];
             snprintf(p, sizeof p, "%s%c%08x.spv", g_dump_dir, SEP, h);
-            FILE *f = fopen(p, "wb");
+            FILE *f = open_file(p, "wb");
             if (f) { fwrite(code, 1, bytes, f); fclose(f); }
             fprintf(g_dump_index, "%08x\t%zu\t", h, bytes / 4);
             for (int b = 0; b < si->nbind; b++)

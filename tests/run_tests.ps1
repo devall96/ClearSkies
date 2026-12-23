@@ -8,7 +8,7 @@ $test = Join-Path $root 'build\layer_test.exe'
 $work = Join-Path $root 'build\test'
 New-Item -ItemType Directory -Force $work | Out-Null
 
-$ini = Get-Content (Join-Path $dist 'clearskies.ini') -Raw
+$ini = Get-Content (Join-Path $dist 'clearskies-default.ini') -Raw
 $presets = @('off') + ([regex]::Matches($ini, '(?m)^;\s{3}(\w+)\s{2,}') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -ne 'off' })
 $env:VK_ADD_LAYER_PATH = $dist
 $env:VK_LAYER_PATH = $dist
