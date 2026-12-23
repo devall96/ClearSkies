@@ -19,7 +19,9 @@
   its place, so highlights came out too bright and clipped. The same happened with its tone mapper off (0.7.1 too), and
   in HDR with frame generation, where Savage Wind shows its SDR picture. Clear Skies now goes by what Savage Wind
   draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Windows and Linux. (The Bloom
-  strength itself has no effect while a preset is on: Clarity uses its own. Bloom at 0 still turns it off.)
+  strength itself has no effect while a preset is on: Clarity uses its own. Bloom at 0 still turns it off.) Checked in
+  Savage Wind 0.7.2-beta.1 in SDR on Linux, with two presets: at Bloom 50% the sky was about 10 to 14% brighter than at
+  100% with 0.3.0, and within 1% with 0.3.1. Not checked in the game in HDR or on Windows.
 - Otherwise Savage Wind 0.7.2 (0.7.2-beta.1) needed no change, from reading its source: its tone-mapping shaders, how it
   opens Vulkan and how it restarts itself still fit Clear Skies.
 - `tests/render_test.c` draws with every preset on a software GPU and compares the pictures: SDR with either of Savage
