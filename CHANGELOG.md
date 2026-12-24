@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1 (2026-12-23)
+## 0.3.1 (2026-12-24)
 
 - **Windows: an update no longer resets your settings.** The downloads up to 0.3.0 had a `clearskies.ini` in them, so
   unzipping one over the old folder replaced yours (the chosen look, each game's place, changed settings). The download
