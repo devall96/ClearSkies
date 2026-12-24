@@ -179,6 +179,8 @@ def write_ini(blocks, names, order, params):
         "",
         "; Any setting below changes the chosen preset. Remove the ; in front of a line to use it.",
         "; The values shown are Serfrost's preset. Switches are 1 (on) or 0 (off).",
+        "; In Tears of the Kingdom, serfrost, jamie, complaining_gamer, filmic and godot_mexican start with lumapassing = 0,",
+        "; because their sharpening shows as thin lines in the sky there. A value set here counts for every preset and both games.",
         "; Tone_map: -1 none (clamp), 0 BotW, 1 Reshade, 2 linear, 3 Reinhard, 4 luma Reinhard,",
         ";           5 white-preserving Reinhard, 6 RomBinDaHouse, 7 filmic, 8 Uncharted 2, 9 ACES",
     ]

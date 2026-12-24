@@ -89,6 +89,35 @@ check "game: totk" 'printf "%s" "$log" | grep -q "game: TOTK" && printf "%s" "$l
     [ "$(printf "%s\n" "$log" | grep -c "replaces TOTK.s HDR tone-mapping")" = 3 ] &&
     ! printf "%s" "$log" | grep -q "replaces Savage Wind"'
 
+# In TOTK five presets draw without their sharpening (it makes lines in the sky there), unless clearskies.ini sets it;
+# the other presets, and every preset in Savage Wind, draw as they were made.
+shaderc_dir=${1:-}
+drawn_with() {  # game, preset, setting or nothing: the programs it draws with, and whether the log names the sharpening
+    printf '[clarity]\r\npreset = %s\r\n%s\r\n' "$2" "$3" >"$CLEARSKIES_INI"
+    rm -f "$WORK/clearskies.log"
+    CLEARSKIES_GAME=$1 "$TEST" ${shaderc_dir:+"$shaderc_dir"} >/dev/null 2>&1 || true
+    programs=$(grep -o 'program [0-9a-f]\{8\}' "$WORK/clearskies.log" | sort -u | tr '\n' ' ')
+    said=$(grep -c 'sharpening (lumapassing) is off in this game' "$WORK/clearskies.log" || true)
+}
+for game in totk savage_wind; do
+    good=0 log=
+    for p in $presets; do
+        [ "$p" = off ] && continue
+        drawn_with $game "$p" ""; plain=$programs plain_said=$said
+        drawn_with $game "$p" "lumapassing = 0"; without=$programs without_said=$said
+        drawn_with $game "$p" "lumapassing = 1"; with=$programs with_said=$said
+        want=0
+        case $game/$p in totk/serfrost | totk/jamie | totk/complaining_gamer | totk/filmic | totk/godot_mexican) want=1 ;; esac
+        made=$(grep "^    {\"$p\"," "$ROOT/src/cemu_presets.h" | awk -F '[{}]' '{ print $16 + 0 }')  # (the preset's own lumapassing)
+        expect=$without
+        [ "$want" = 0 ] && [ "$made" = 1 ] && expect=$with
+        if [ -n "$plain" ] && [ "$with" != "$without" ] && [ "$plain" = "$expect" ] && [ "$plain_said$without_said$with_said" = "${want}00" ]; then
+            good=$((good + 1))
+        else log="$log $p (made $made): plain $plain/ without $without/ with $with said $plain_said$without_said$with_said;"; fi
+    done
+    check "sharpening: $game" '[ -z "$log" ] && [ "$good" = 20 ]'
+done
+
 # A game without a matcher (Longshot: its own mods do it) leaves every shader alone and says why.
 rm -f "$WORK/clearskies.log"
 CLEARSKIES_GAME=longshot "$TEST" "$@" >/dev/null 2>&1 || true

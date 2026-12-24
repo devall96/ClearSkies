@@ -143,7 +143,7 @@ Clear Skies builds its shader with shaderc. It uses the game's own copy when the
 
 ### Making your own
 
-`clearskies.ini` (the launcher's **Edit settings** button; Clear Skies makes the file when it first starts) lists every one of Clarity's settings, using the names from Cemu's pack. (`ColorMatrix_Red`, `ColorMatrix_Green`, `ColorMatrix_Blue` and `CM_Strength` change nothing, because of a mistake in Cemu's own pack that Clear Skies keeps; `cmatrix` itself works.) Remove the `;` in front of a setting to change it on top of the chosen preset:
+`clearskies.ini` (the launcher's **Edit settings** button; Clear Skies makes the file when it first starts) lists every one of Clarity's settings, using the names from Cemu's pack. (`ColorMatrix_Red`, `ColorMatrix_Green`, `ColorMatrix_Blue` and `CM_Strength` change nothing, because of a mistake in Cemu's own pack that Clear Skies keeps; `cmatrix` itself works. In Tears of the Kingdom, Serfrost, Jamie, The Complaining Gamer, Filmic and Godot's Mexican draw without their sharpening, `lumapassing`, because it shows as thin lines in the sky there. `lumapassing = 1` brings it back, but then for every preset and both games, also for presets made without it. While it's off, `sharp_strength`, `sharp_clamp` and `offset_bias` do nothing.) Remove the `;` in front of a setting to change it on top of the chosen preset:
 
 ```ini
 [clarity]
@@ -168,7 +168,7 @@ Breath of the Wild finishes every frame with one shader. It adds the bloom to th
 > [!IMPORTANT]
 > **With a preset on, Clarity is the tone mapping, in HDR too.** Your game's HDR brightness settings still count: how bright the game and the menus are, your display's peak, and in Savage Wind where the highlights begin (**SDR blend**). The rest of Savage Wind's HDR picture settings (tone mapper, exposure, highlights, shadows, contrast, saturation and so on) and the strength of its Bloom don't, because the preset has its own. For Savage Wind's own HDR look, choose **Off**.
 
-The Clarity code itself comes from Cemu's pack: `tools/gen_presets.py` reads the presets and the shader's functions straight out of Cemu's files (kept unchanged in `third_party/cemu`), so nothing is retyped by hand. The only changes are what Savage Wind needs: the shader's inputs, the pixel size, and clamps that match the game's own shader ([LICENSES.txt](LICENSES.txt) lists them).
+The Clarity code itself comes from Cemu's pack: `tools/gen_presets.py` reads the presets and the shader's functions straight out of Cemu's files (kept unchanged in `third_party/cemu`), so nothing is retyped by hand. The only changes to the shader are what Savage Wind needs: its inputs, the pixel size, and clamps that match the game's own shader ([LICENSES.txt](LICENSES.txt) lists them). One setting differs from Cemu's: in Tears of the Kingdom, five presets draw without their sharpening ([above](#making-your-own)).
 
 ## Troubleshooting
 
