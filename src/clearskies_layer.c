@@ -515,7 +515,7 @@ static const Game *find_game(const char *id) {
 static float game_exposure(void) { return g_game->exposure > 0 ? g_game->exposure : 1.0f; }
 
 // TOTK draws its picture in tiles of 64 pixels, and the sharpening of these five presets (lumapassing) makes their edges
-// visible as thin lines in the sky. The other presets with that sharpening show none there (measured with every preset).
+// visible as thin lines in the sky. None were seen with the other presets.
 static int game_shows_sharpening_lines(const char *preset) {
     static const char *const presets[] = {"serfrost", "jamie", "complaining_gamer", "filmic", "godot_mexican"};
     if (strcmp(g_game->id, "totk")) return 0;

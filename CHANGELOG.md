@@ -51,7 +51,8 @@
 - **TOTK: no more thin lines in the sky** with five presets (Serfrost, Jamie, The Complaining Gamer, Filmic, Godot's
   Mexican). Their sharpening showed the edges of the 64-pixel tiles TOTK draws in, in the sky and on distant mountains
   (0.3.0 did with Serfrost too). In TOTK these five now draw without it, so fine edges are a little softer; the log says
-  so. `lumapassing = 1` in `clearskies.ini` brings it back. The other presets, and Savage Wind, are unchanged.
+  so. `lumapassing = 1` in `clearskies.ini` brings it back, for every preset and both games; without it, `sharp_strength`,
+  `sharp_clamp` and `offset_bias` do nothing with these five in TOTK. The other presets, and Savage Wind, are unchanged.
 - Known: `ColorMatrix_Red`, `ColorMatrix_Green`, `ColorMatrix_Blue` and `CM_Strength` change nothing, because of a mistake
   in Cemu's own pack that Clear Skies keeps. No look uses them.
 - Known: right after switching HDR or frame generation while playing, one frame can come out with the wrong brightness.
