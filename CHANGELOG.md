@@ -33,12 +33,12 @@
   Nothing comes up while the game runs.
 - **Savage Wind 0.7.2 without HDR: the presets were too bright with Video > Bloom at anything but 0 or 100%.** Savage
   Wind now draws its SDR picture with its HDR tone-mapping shader there, and Clear Skies put Clarity's HDR version in
-  its place, so highlights came out too bright and clipped. The same happened with its tone mapper off (0.7.1 too), and
-  in HDR with frame generation, where Savage Wind shows its SDR picture. Clear Skies now goes by what Savage Wind
-  draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Seen on Linux; on Windows with
-  some AMD cards the look was missing instead, see below. (The Bloom strength itself has no effect while a preset is on:
-  Clarity uses its own. Bloom at 0 still turns it off.) At Bloom 50% the sky was about 10 to 14% brighter than at 100%
-  with 0.3.0, and within 1% with 0.3.1 (Savage Wind 0.7.2-beta.1 on Linux, two presets).
+  its place, so highlights came out too bright and clipped. The same happened with its tone mapper off (by its source,
+  0.7.1 too), and in HDR with frame generation, where Savage Wind shows its SDR picture. Clear Skies now goes by what
+  Savage Wind draws at that moment, so SDR looks as it does at Bloom 100% and real HDR is unchanged. Seen on Linux; on
+  Windows with some AMD cards the look was missing instead, see below. (The Bloom strength itself has no effect while
+  a preset is on: Clarity uses its own. Bloom at 0 still turns it off.) At Bloom 50% the sky was about 10 to 14%
+  brighter than at 100% with 0.3.0, and within 1% with 0.3.1 (Savage Wind 0.7.2-beta.1 on Linux, two presets).
 - **Savage Wind on Windows with some AMD cards: no look where it draws with its HDR tone-mapping shader,** seen at Bloom
   50% without HDR (0.3.0 too). With AMD's own shader compiler (going by Savage Wind's source: its Windows driver on cards
   before RDNA 3) Savage Wind has its fragment shaders optimised, which turns a division by 12.92 into a multiplication
