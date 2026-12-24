@@ -143,7 +143,7 @@ Clear Skies builds its shader with shaderc. It uses the game's own copy when the
 
 ### Making your own
 
-`clearskies.ini` (the launcher's **Edit settings** button; Clear Skies makes the file when it first starts) lists every one of Clarity's settings, using the names from Cemu's pack. (`ColorMatrix_Red`, `ColorMatrix_Green`, `ColorMatrix_Blue` and `CM_Strength` change nothing, because of a mistake in Cemu's own pack that Clear Skies keeps; `cmatrix` itself works.) Remove the `;` in front of a setting to change it on top of the chosen preset:
+`clearskies.ini` (the launcher's **Edit settings** button; Clear Skies makes the file when it first starts) lists every one of Clarity's settings, using the names from Cemu's pack. (`ColorMatrix_Red`, `ColorMatrix_Green`, `ColorMatrix_Blue` and `CM_Strength` change nothing, because of a mistake in Cemu's own pack that Clear Skies keeps; `cmatrix` itself works. In Tears of the Kingdom, Serfrost, Jamie, The Complaining Gamer, Filmic and Godot's Mexican draw without their sharpening, `lumapassing`, because it shows as thin lines in the sky there; `lumapassing = 1` brings it back.) Remove the `;` in front of a setting to change it on top of the chosen preset:
 
 ```ini
 [clarity]

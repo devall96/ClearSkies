@@ -210,6 +210,7 @@ static void LOG(const char *fmt, ...) {
 // ------------------------------------------------------------------ settings
 
 static float game_exposure(void);  // (the game's profile, below)
+static int game_shows_sharpening_lines(const char *preset);
 static float g_brightness = 1.0f;            // [clarity] brightness: times the game's exposure
 static int g_preset = 0;                    // index into k_presets, or -1 for off
 static float g_values[CLARITY_NPARAMS][3];  // the preset with clearskies.ini's overrides applied
@@ -306,10 +307,17 @@ static void load_settings(void) {
     if (dump_env && *dump_env) g_dump = atoi(dump_env) != 0;
     if (g_preset >= 0) {
         memcpy(g_values, k_presets[g_preset].v, sizeof g_values);
+        int no_lines = game_shows_sharpening_lines(k_presets[g_preset].id);
+        for (int i = 0; i < CLARITY_NPARAMS; i++)
+            if (no_lines && !strcmp(k_params[i].name, "lumapassing")) {
+                g_values[i][0] = 0.0f;
+                no_lines = !have[i];  // (a lumapassing in clearskies.ini is the player's choice and counts)
+            }
         for (int i = 0; i < CLARITY_NPARAMS; i++)
             if (have[i]) { memcpy(g_values[i], over[i], sizeof g_values[i]); g_noverrides++; }
         LOG("preset: %s (Cemu's \"%s\")%s\n", k_presets[g_preset].id, k_presets[g_preset].title,
             g_noverrides ? ", with settings changed in clearskies.ini" : "");
+        if (no_lines) LOG("this preset's sharpening (lumapassing) is off in this game: it would draw lines in the sky\n");
         float e = game_exposure();
         if (e != 1.0f || g_brightness != 1.0f)
             LOG("scene brightness into Clarity: x%.2f (the game %.2f, brightness %.2f)\n", e * g_brightness, e,
@@ -505,6 +513,16 @@ static const Game *find_game(const char *id) {
 
 // CLEARSKIES_GAME, else the running program's file name; Savage Wind (as before profiles) when neither says.
 static float game_exposure(void) { return g_game->exposure > 0 ? g_game->exposure : 1.0f; }
+
+// TOTK draws its picture in tiles of 64 pixels, and the sharpening of these five presets (lumapassing) makes their edges
+// visible as thin lines in the sky. The other presets with that sharpening show none there (measured with every preset).
+static int game_shows_sharpening_lines(const char *preset) {
+    static const char *const presets[] = {"serfrost", "jamie", "complaining_gamer", "filmic", "godot_mexican"};
+    if (strcmp(g_game->id, "totk")) return 0;
+    for (size_t i = 0; i < sizeof presets / sizeof presets[0]; i++)
+        if (!strcmp(preset, presets[i])) return 1;
+    return 0;
+}
 
 static void pick_game(const char *exe) {
     const char *env = getenv("CLEARSKIES_GAME");
